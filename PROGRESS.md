@@ -35,14 +35,14 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
   - Out: results/dp_tradeoff.csv + plot; Grafana shows active ε. Run: `python -m benchmarks.dp_tradeoff`
 - [x] A7 OTA (verified live: applied + hot-swap; tamper→sha256_mismatch, unsigned, forged→bad_signature rejected): fog registry (HTTP) + MQTT announce; Ed25519 + SHA256; hot-swap; reject tampered/unsigned; Grafana "model version per site"
   - Run: `python -m tier2_fog.ota_publish --variant int8_320`
-- [ ] A8 Tier 0 ESP32 sketch + wokwi diagram + sim_sensor.py; duty-cycling; results/energy.csv; Grafana node state/energy
+- [x] A8 Tier 0 ESP32 sketch (energy.csv: sparse site 55% asleep → CPU −54%, est. energy −32%) + wokwi diagram + sim_sensor.py; duty-cycling; results/energy.csv; Grafana node state/energy
 - [x] A9 Health monitor (activity-aware detection drop; tests/test_health.py) (blocked, frozen, detection drop, display stall) → edgesight/<site>/alerts; Grafana alerts panel
 - [x] A10 QR attribution (verified curl 200/404, funnel panel rows; tests/test_cloud.py) service (FastAPI tier3_cloud) /q/<site>/<creative>; funnel panel
 - [x] A11 Pricing advisor (96 slot rows in Grafana table; source=synthetic history) (forecast → slot ranking, price multiplier) → Grafana table
-- [x] A12 XAI (lag_24h, lag_1h dominate; explain 73 ms vs predict 0.37 ms — rerun timing when idle) permutation importance + overhead → results/xai.csv + plot
+- [x] A12 XAI (lag_24h, lag_1h dominate; timing rerun idle) permutation importance + overhead → results/xai.csv + plot
 - [x] A13 Grafana polish (report/figures/dashboard.png; scripts/screenshot_dashboard.py) (rows: Live Audience, Ads & Bandit, Vehicles, Integrity & Privacy, Edge Health & OTA, Federated & Forecast)
 - [x] A14 GitHub Actions CI (run 46226139242 success) (pytest, markers skip webcam/docker) + badge
-- [ ] → STOP: Phase A report
+- [x] → STOP: Phase A report
 
 ## PHASE B — testing (target 16:30)
 - [ ] B1 Unit tests ≥80% non-UI coverage → results/coverage.txt

@@ -1,0 +1,4 @@
+pattern,duration_s,awake_s,asleep_s,sleep_share,transitions,frames,cpu_awake_s,cpu_asleep_s,cpu_total_s,energy_state_model_j,energy_cpu_model_j,no_motion_timeout_s,p_active_w,p_sleep_w,note,energy_saved_pct_vs_always_on,cpu_saved_pct_vs_always_on
+always_on,211.0,211.04,0.0,0.0,0,2383,105.94,0.0,105.94,1350.7,667.8,30,6.4,2.7,"energy = model estimate (Pi-4-class power), CPU seconds measured on host",0.0,0.0
+demo,211.1,177.78,33.3,0.158,4,2031,93.02,0.06,93.08,1227.7,656.0,30,6.4,2.7,"energy = model estimate (Pi-4-class power), CPU seconds measured on host",9.1,12.1
+sparse,211.3,94.49,116.86,0.553,3,1069,48.55,0.23,48.78,920.3,615.8,30,6.4,2.7,"energy = model estimate (Pi-4-class power), CPU seconds measured on host",31.9,54.0
