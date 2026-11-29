@@ -75,8 +75,10 @@ def wait_drained(timeout=180):
     return False
 
 
-def admin_client():
-    c = make_client(f"chaos-{int(time.time())}", identity="admin")
+def admin_client(identity="admin"):
+    """MQTT session. Attacks publish as the device whose credentials an attacker would have to steal
+    (the ACL lets a device write only its own topics), so the fog's crypto checks are what is tested."""
+    c = make_client(f"chaos-{identity}-{time.time_ns()}", identity=identity)
     connect(c)
     c.loop_start()
     for _ in range(100):
@@ -86,8 +88,14 @@ def admin_client():
     return c
 
 
+_CLIENTS = {}
+
+
 def pub(c, t, payload: bytes):
-    c.publish(t, payload, qos=1).wait_for_publish(5)
+    site = t.split("/")[1]
+    if site not in _CLIENTS:
+        _CLIENTS[site] = admin_client(site)
+    _CLIENTS[site].publish(t, payload, qos=1).wait_for_publish(5)
 
 
 def infra(name, container):

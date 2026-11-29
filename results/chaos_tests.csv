@@ -4,5 +4,5 @@ kill+restart fog ingest subscriber,no data loss: node store-and-forward / broker
 kill+restart InfluxDB,no data loss: node store-and-forward / broker persistent session / fog write buffer,produced=14 received=14 peak_node_backlog=0 drained=True recovery_s=15,14,0,True
 corrupt one MQTT message (inflated ots + garbage bytes),"both rejected (hash_mismatch, bad_json); nothing written as data",hash_mismatch=1 bad_json=1,2,,True
 replay an old (validly signed) message,rejected: replay (seq not increasing),replay rejections=1,1,,True
-delete a record from the hash chain,gap detected (chain_break) on next record,chain_break flags=2,3,1 (deliberately),True
+delete a record from the hash chain,gap detected (chain_break) on next record,chain_break flags=1,3,1 (deliberately),True
 "disconnect video source (camera unplugged, then restored)",camera_disconnected alert within seconds; node keeps running and resumes when source returns,alerts=2 frames_after_restore=1600 exit=0,,,True

@@ -68,10 +68,10 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [x] → STOP: Phase C report
 
 ## PHASE D — docs (target 18:00)
-- [ ] D1 TESTING_MANUAL.md
-- [ ] D2 DEMO.md (7-min script + fallbacks)
-- [ ] D3 README.md (overview, diagram, features, setup, results from CSVs, security, privacy, attribution, limitations)
-- [ ] → STOP: tell user to run TESTING_MANUAL.md (do NOT write report)
+- [x] D1 TESTING_MANUAL.md (16 tests T01–T16)
+- [x] D2 DEMO.md (7-min script + fallbacks)
+- [x] D3 README.md (mermaid architecture, results tables verified against CSVs)
+- [x] → STOP: tell user to run TESTING_MANUAL.md (do NOT write report)
 
 ## How to run (kept current)
 - `make demo` / `make stop` · Grafana http://localhost:3000 · smoke: `bash scripts/smoke_test.sh`
