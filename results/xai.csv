@@ -1,0 +1,9 @@
+feature,mae_increase_mean,mae_increase_std,baseline_mae,repeats,n_samples,data_source,predict_ms,explain_ms,overhead_x
+lag_24h,14.8907,0.4403,8.5886,20,1320,synthetic,0.37,73.4,198.2
+lag_1h,8.785,0.1736,8.5886,20,1320,synthetic,0.37,73.4,198.2
+hour_cos,2.7384,0.1548,8.5886,20,1320,synthetic,0.37,73.4,198.2
+hour_sin,1.3383,0.0736,8.5886,20,1320,synthetic,0.37,73.4,198.2
+dow_sin,0.9436,0.0842,8.5886,20,1320,synthetic,0.37,73.4,198.2
+lag_2h,0.6623,0.1113,8.5886,20,1320,synthetic,0.37,73.4,198.2
+lag_3h,0.4953,0.0387,8.5886,20,1320,synthetic,0.37,73.4,198.2
+dow_cos,0.4925,0.048,8.5886,20,1320,synthetic,0.37,73.4,198.2

@@ -3,7 +3,7 @@
 
 Topic: edgesight/<site>/tier0   Payload: {"site_id", "ts", "motion": bool, "light": lux-ish 0..1000, "device"}
 Patterns:  demo   = 60 s people around, 45 s nobody (node sleeps after no_motion_timeout_s)
-           always = motion every message;  never = no motion;  random = seeded Bernoulli(0.5)
+           sparse = 20 s people every 120 s (quiet site);  always = motion every message;  never = no motion;  random = seeded Bernoulli(0.5)
 python -m tier0_esp32.sim_sensor --site site_c --pattern demo [--period 2] [--seconds N]
 """
 from __future__ import annotations
@@ -24,6 +24,8 @@ def motion_at(pattern: str, t: float, rng: random.Random) -> bool:
         return False
     if pattern == "random":
         return rng.random() < 0.5
+    if pattern == "sparse":
+        return (t % 120) < 20  # quiet site: a 20-s burst of people every 2 min
     return (t % 105) < 60  # demo
 
 
@@ -35,7 +37,7 @@ def message(site: str, motion: bool, light: float) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", default="site_a")
-    ap.add_argument("--pattern", default="demo", choices=["demo", "always", "never", "random"])
+    ap.add_argument("--pattern", default="demo", choices=["demo", "sparse", "always", "never", "random"])
     ap.add_argument("--period", type=float, default=2.0)
     ap.add_argument("--seconds", type=float, default=0)
     ap.add_argument("--seed", type=int, default=7)

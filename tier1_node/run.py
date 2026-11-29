@@ -311,6 +311,14 @@ class EdgeSightNode:
         if self.renderer:
             cv2.destroyAllWindows()
         e = self.duty.energy()
+        if getattr(self, "stats_out", None):
+            Path(self.stats_out).parent.mkdir(parents=True, exist_ok=True)
+            Path(self.stats_out).write_text(json.dumps({
+                "site_id": self.site_id, "frames": self.frames, "wall_s": round(time.time() - self.start, 2),
+                "published": self.publisher.published, "backlog": self.signer.backlog(),
+                "alerts": self.alerts_sent, "detector": self.detector.version,
+                "cpu_user_s": round(self.proc.cpu_times().user, 2), "cpu_system_s": round(self.proc.cpu_times().system, 2),
+                "max_rss_mb": round(self.proc.memory_info().rss / 1e6, 1), **e}))
         print(f"[{self.site_id}] stopped. frames={self.frames} published={self.publisher.published} "
               f"backlog={self.signer.backlog()} energy={e}", flush=True)
 
@@ -323,12 +331,14 @@ def main():
     ap.add_argument("--variant", default=None, help="detector variant (default: config detector.variant)")
     ap.add_argument("--max-seconds", type=float, default=None)
     ap.add_argument("--no-realtime", action="store_true", help="process video as fast as possible")
+    ap.add_argument("--stats-out", default=None, help="write final run statistics JSON here")
     a = ap.parse_args()
     src = a.source
     if src is not None and str(src).isdigit():
         src = int(src)
     node = EdgeSightNode(a.site, src, headless=True if a.headless else None, variant=a.variant,
                          max_seconds=a.max_seconds, realtime=False if a.no_realtime else None)
+    node.stats_out = a.stats_out
     signal.signal(signal.SIGTERM, lambda *_: setattr(node, "running", False))
     signal.signal(signal.SIGINT, lambda *_: setattr(node, "running", False))
     node.run()
