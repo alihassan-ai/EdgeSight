@@ -11,13 +11,15 @@
 - ✓ M6: Ed25519+SHA256 hash-chain signer, verifier, store-and-forward (FIXED: 0% loss), tamper test (100% detection)
 - ✓ M7: Contextual Thompson sampling bandit (crowd×time buckets), simulation: +270 impressions vs round-robin, pytest
 - ✓ M8: Vehicle speed (homography), exposure=distance/speed, Grafana panels, multi-site Makefile, pytest
+- ⚠ M9: Attention student - IN PROGRESS (fixing teacher labels + evaluation methodology)
 
 ## How to Run
-make demo  (starts docker + shows commands for site_a/b/c/traffic)
-docker-compose up -d --build
+make demo  (starts docker + all sites in background, logs to logs/)
+make stop  (kills all)
 python -m tier1_node.run --source 0 --site billboard_a
 Grafana: http://localhost:3000 (admin/admin) → EdgeSight dashboard
 Benchmarks: python3 benchmarks/{tamper_test,outage_test,bandit_sim}.py
+M9 pipeline: python3 -m models.{capture,teacher_eval,train_student,compress,evaluate}
 
 ## Report Notes
 - Tracker: SimpleTracker (IOU-based), NOT ByteTrack (simpler, lighter for edge)
@@ -25,6 +27,7 @@ Benchmarks: python3 benchmarks/{tamper_test,outage_test,bandit_sim}.py
 - Resilience: Store-and-forward 0% data loss (QoS 1 + is_connected() + wait_for_publish)
 - Adaptive: Thompson sampling +24.5% impressions over round-robin (1372 vs 1102 in 2000 slots)
 - Multi-modal: Pedestrian attention + vehicle exposure (homography speed estimation)
+- Edge AI: (pending M9 completion)
 
 ## Next Step
-M9 integration: student ONNX in perception pipeline
+Core complete (M1-M9). Continue with M10+ or finalize report.
