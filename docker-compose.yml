@@ -41,6 +41,18 @@ services:
       - influxdb
     networks:
       - edgesight-net
+
+  fog_subscriber:
+    build:
+      context: .
+      dockerfile: Dockerfile.fog
+    container_name: edgesight-fog
+    depends_on:
+      - mosquitto
+      - influxdb
+    networks:
+      - edgesight-net
+    restart: unless-stopped
 volumes:
   mosquitto_data:
   mosquitto_log:

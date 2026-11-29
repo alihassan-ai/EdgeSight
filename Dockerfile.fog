@@ -1,0 +1,11 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir pyyaml paho-mqtt influxdb-client
+
+COPY config.yaml .
+COPY tier2_fog/ tier2_fog/
+
+CMD ["python", "-m", "tier2_fog.subscriber"]
