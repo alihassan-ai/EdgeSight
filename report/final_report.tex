@@ -62,21 +62,22 @@ EdgeSight (Development track) contributes:
 \begin{figure*}[t]
 \centering
 \begin{tikzpicture}[
-  tier/.style={draw, rounded corners, thick, text width=3.6cm, minimum height=4.9cm,
+  tier/.style={draw, rounded corners, thick, text width=3.25cm, minimum height=5.0cm,
                align=left, font=\footnotesize, inner sep=4pt},
+  lbl/.style={font=\scriptsize, align=center, text width=1.05cm, inner sep=1pt},
   arr/.style={-{Latex}, thick}]
-\node[tier, fill=gray!10] (t0) {\textbf{Tier 0: Sensor}\\(ESP32 sketch + Wokwi; Python stub)\\[3pt]
-$\bullet$ PIR motion, LDR light\\ $\bullet$ MQTT over TLS (8883)\\ $\bullet$ MCU light-sleep, wake on PIR\\ $\bullet$ ACL: may write only\\ \quad \texttt{edgesight/<site>/tier0}};
-\node[tier, fill=blue!8, right=0.5cm of t0] (t1) {\textbf{Tier 1: Billboard node}\\(laptop; Docker 1.5\,CPU/2\,GB)\\[3pt]
-$\bullet$ Display + per-ad QR\\ $\bullet$ YOLOv8n ONNX INT8@320\\ $\bullet$ IoU tracker (ephemeral IDs)\\ $\bullet$ Head-pose attention\\ $\bullet$ Homography vehicle speed\\ $\bullet$ Thompson-sampling bandit\\ $\bullet$ Ed25519 hash chain (SQLite)\\ $\bullet$ Store-and-forward, health,\\ \quad duty cycling, OTA, FL client};
-\node[tier, fill=green!8, right=0.5cm of t1] (t2) {\textbf{Tier 2: Fog (Docker)}\\[3pt]
-$\bullet$ Mosquitto: TLS, per-device\\ \quad users, default-deny ACL\\ $\bullet$ Ingest: JSON schema, size,\\ \quad signature, hash chain,\\ \quad replay check\\ $\bullet$ Laplace DP on counts\\ $\bullet$ OTA model registry\\ $\bullet$ Flower server (FedAvg)};
-\node[tier, fill=orange!10, right=0.5cm of t2] (t3) {\textbf{Tier 3: Cloud (Docker)}\\[3pt]
-$\bullet$ InfluxDB time series\\ $\bullet$ Grafana dashboard (6 rows)\\ $\bullet$ QR attribution API\\ $\bullet$ Forecast-based slot\\ \quad pricing advisor};
-\draw[arr] (t0) -- node[above,font=\scriptsize]{motion} (t1);
-\draw[arr] (t1) -- node[above,font=\scriptsize]{signed JSON} node[below,font=\scriptsize]{$\approx$0.2\,KB/s} (t2);
-\draw[arr] (t2) -- node[above,font=\scriptsize]{DP counts} (t3);
-\draw[arr, dashed] (t2.south) to[bend left=16] node[below,font=\scriptsize]{signed OTA models, FL global weights} (t1.south);
+\node[tier, fill=gray!10] (t0) {\textbf{Tier 0: Sensor}\\(ESP32 + Wokwi;\\ Python stub)\\[3pt]
+$\bullet$ PIR motion, LDR light\\ $\bullet$ MQTT over TLS (8883)\\ $\bullet$ MCU light-sleep,\\ \quad wake on PIR\\ $\bullet$ ACL: writes only its\\ \quad own \emph{tier0} topic};
+\node[tier, fill=blue!8, right=1.15cm of t0] (t1) {\textbf{Tier 1: Billboard node}\\(laptop; Docker 1.5\,CPU/2\,GB)\\[3pt]
+$\bullet$ Display + per-ad QR\\ $\bullet$ YOLOv8n ONNX INT8@320\\ $\bullet$ IoU tracker (ephem.\ IDs)\\ $\bullet$ Head-pose attention\\ $\bullet$ Homography vehicle speed\\ $\bullet$ Thompson-sampling bandit\\ $\bullet$ Ed25519 hash chain\\ $\bullet$ Store-and-forward, health,\\ \quad duty cycling, OTA, FL};
+\node[tier, fill=green!8, right=1.15cm of t1] (t2) {\textbf{Tier 2: Fog (Docker)}\\[3pt]
+$\bullet$ Mosquitto: TLS, per-\\ \quad device users, ACL\\ $\bullet$ Ingest: JSON schema,\\ \quad size, signature, hash\\ \quad chain, replay check\\ $\bullet$ Laplace DP on counts\\ $\bullet$ OTA model registry\\ $\bullet$ Flower server (FedAvg)};
+\node[tier, fill=orange!10, right=1.15cm of t2] (t3) {\textbf{Tier 3: Cloud (Docker)}\\[3pt]
+$\bullet$ InfluxDB time series\\ $\bullet$ Grafana dashboard\\ \quad (6 rows)\\ $\bullet$ QR attribution API\\ $\bullet$ Forecast-based slot\\ \quad pricing advisor};
+\draw[arr] (t0) -- node[lbl, above]{motion} (t1);
+\draw[arr] (t1) -- node[lbl, above]{signed\\ JSON} node[lbl, below]{0.2\,KB/s} (t2);
+\draw[arr] (t2) -- node[lbl, above]{DP\\ counts} (t3);
+\draw[arr, dashed] (t2.south) to[bend left=16] node[below, font=\scriptsize]{signed OTA models, FL global weights} (t1.south);
 \end{tikzpicture}
 \caption{EdgeSight architecture. Raw video never leaves Tier~1; only signed aggregates flow upward; models and federated weights flow downward.}
 \label{fig:arch}
