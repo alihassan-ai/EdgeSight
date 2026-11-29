@@ -92,6 +92,7 @@ class EdgeSightNode:
         self.creative, self.context = self.bandit.select(0, datetime.now().hour)
         self.slot_start = time.time()
         self.slot_impressions = 0
+        self.slot_look: dict[int, float] = {}   # seconds each viewer looked during the current slot
         self.slots_played = 0
 
         self.health = HealthMonitor(cfg["health"])
@@ -167,11 +168,14 @@ class EdgeSightNode:
         return st
 
     def _end_slot(self, now):
-        reward = 1 if self.slot_impressions > 0 else 0
+        # Reward = somebody looked at THIS creative for >= min_look during the slot (repeat viewers count:
+        # live test T06 showed that rewarding only first-time impressions starves the bandit).
+        reward = 1 if max(self.slot_look.values(), default=0.0) >= self.min_look else 0
         self.bandit.update(self.creative, self.context, reward)
         crowd = len(self.people.tracks)
         self.creative, self.context = self.bandit.select(crowd, datetime.now().hour)
         self.slot_start, self.slot_impressions = now, 0
+        self.slot_look = {}
         self.slots_played += 1
         self.publisher.send("bandit", {"site_id": self.site_id, "ts": round(now, 3), "creative": self.creative,
                                        "context": self.context, "last_reward": reward,
@@ -211,6 +215,7 @@ class EdgeSightNode:
             dt = now - self.last_seen.get(tid, now)
             if looking.get(tid):
                 self.looking_time[tid] = self.looking_time.get(tid, 0.0) + min(dt, 0.5)
+                self.slot_look[tid] = self.slot_look.get(tid, 0.0) + min(dt, 0.5)
             self.last_seen[tid] = now
             before = self.metrics.new_impressions
             self.metrics.update_track(tid, self.looking_time.get(tid, 0.0), self.creative)
