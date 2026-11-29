@@ -16,14 +16,14 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - KD attention student (M9) dropped → future work (A4 replaces it with detector compression).
 
 ## PHASE A — finish the system (target 15:00)
-- [ ] A1 Smoke test + make demo/stop
+- [x] A1 Smoke test + make demo/stop (12/12 PASS; `make demo SITES="site_b site_c site_traffic"` avoids webcam)
   - Accept: scripts/smoke_test.sh exits 0: containers up, MQTT metrics msg arrives, Influx has rows,
     Grafana API returns EdgeSight dashboard, verified records present. `make demo` / `make stop` work.
   - Files: scripts/smoke_test.sh, Makefile, docker-compose.yml, tier1_node/run.py, tier2_fog/*
   - Run: `make demo && bash scripts/smoke_test.sh; make stop`
-- [ ] A2 Videos → data/videos/{traffic,street_b,street_c}.mp4 (intel-iot-devkit/sample-videos), ffprobe OK, attribution in README
+- [x] A2 Videos → data/videos/{traffic,street_b,street_c}.mp4 (intel-iot-devkit/sample-videos), ffprobe OK, attribution in README
   - Run: `bash scripts/get_videos.sh`
-- [ ] A3 Traffic homography recalibrated; speeds 20–60 km/h; figure report/figures/calibration.png
+- [!] A3 Traffic homography calibrated (car-length scale 1.85 cm/px); figure done. LIMITATION: traffic.mp4 is a parking lot → measured 8–12 km/h (n=4 tracks, results/traffic_calibration.csv), not 20–60; YOLOv8n COCO detects top-down cars in only ~18% of frames
   - Run: `python -m benchmarks.calibrate_traffic`
 - [ ] A4 Detector compression: YOLOv8n ONNX FP32@640, FP32@320, INT8@320; agreement/latency/FPS/size
   - Out: results/detector_compression.csv, results/plots/detector_tradeoff.png; config detector.variant; pytest
@@ -77,5 +77,6 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - `make demo` / `make stop` · Grafana http://localhost:3000 · smoke: `bash scripts/smoke_test.sh`
 
 ## Notes for report
+- benchmarks/outage_test.py + tamper_test.py are the OLD fabricated/fake versions → replace in B4 (chaos) with real tests; old CSVs must not be cited.
 - Tracker: SimpleTracker (IoU). Attention teacher: MediaPipe FaceMesh + solvePnP yaw/pitch.
 - KD attention student: future work.
