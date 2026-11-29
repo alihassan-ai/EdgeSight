@@ -7,3 +7,4 @@ data/raw/
 face_crops/
 *.mp4
 .DS_Store
+reuse/

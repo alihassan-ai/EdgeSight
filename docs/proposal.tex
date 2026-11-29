@@ -1,0 +1,296 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{EdgeSight: A Privacy-Preserving, Self-Optimizing\\
+Edge-AI Platform for Physical Billboard Audience Analytics}
+
+\author{
+\IEEEauthorblockN{[Your Name] (22i-0541), [Partner 2] (22i-XXXX), [Partner 3] (22i-XXXX)}
+\IEEEauthorblockA{FAST School of Computing, National University of Computer and Emerging Sciences, Islamabad, Pakistan\\
+Course Project (Development Track) --- Edge Computing \& Intelligent Systems, Fall 2026\\
+Instructor: Dr. Mateen Yaqoob}
+}
+
+\maketitle
+
+\begin{abstract}
+Online advertising reports impressions, attention, and conversions for every campaign, while physical advertising such as billboards and standees reports almost nothing, leaving advertisers to pay without verifiable evidence of performance. We propose \emph{EdgeSight}, an edge-native platform that turns any physical or digital billboard into a measurable, self-optimizing advertising channel without a single video frame leaving the device. A camera-equipped billboard node runs compressed, quantized AI models on-device to count passers-by and vehicles, detect whether each person actually looked at the billboard, and measure dwell time. Only small, anonymous, cryptographically signed metrics are transmitted over MQTT to a fog gateway and then to a cloud dashboard. On top of this measurement layer, EdgeSight adds real-time adaptive content selection via on-device Thompson sampling, vehicle exposure estimation, tamper-evident proof-of-attention logs for verified-impression billing, QR-based offline-to-online attribution, federated learning across billboards, differential privacy, over-the-air model updates, energy-aware duty cycling, and self-health monitoring. The system is deliberately designed to exercise the full edge-AI lifecycle covered in the course, and it will be evaluated on accuracy, latency, bandwidth, energy, and privacy trade-offs under Raspberry-Pi-class resource constraints.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Edge computing, fog computing, edge AI, model compression, federated learning, differential privacy, MQTT, out-of-home advertising, audience analytics.
+\end{IEEEkeywords}
+
+%=====================================================
+\section{Introduction}
+%=====================================================
+Digital advertising is measurable by design: every ad impression, view, and click is logged, and advertisers optimize campaigns using these signals. Out-of-home (OOH) advertising, such as roadside billboards, standees, and posters, still lacks equivalent measurement. Audience figures for OOH media are typically estimated from traffic counts and panel surveys, not from observed attention. Advertisers therefore cannot answer basic questions: \emph{How many people saw this billboard? Did they actually look at it? Which of my ads performed better? Did the billboard bring customers?}
+
+Measuring attention at a billboard requires a camera, and the camera feed is exactly what should \emph{not} be sent to the cloud. Streaming video from thousands of roadside sites is expensive in bandwidth. It also suffers latency and outages on unreliable links, and it raises serious privacy concerns because it captures identifiable people in public. These constraints make billboard analytics a natural edge computing problem: intelligence must move to the data source, and only insights should leave it~\cite{shi2016edge,satya2017emergence}.
+
+This project, carried out in the \textbf{Development track}, proposes EdgeSight, a four-tier edge--fog--cloud system. Its contributions are:
+\begin{itemize}
+\item An on-device perception pipeline (person and vehicle detection, tracking, and a distilled INT8 attention classifier) that converts video into advertising metrics: Opportunity-to-See (OTS), impressions, attention rate, dwell time, and vehicle exposure.
+\item A \textbf{self-optimizing billboard} that uses on-device Thompson sampling to select the creative with the highest expected attention for the current audience context.
+\item \textbf{Proof-of-attention}: hash-chained, digitally signed metric logs that enable verified-impression (CPM-style) billing.
+\item A privacy-by-design architecture: no frames leave the device, differential privacy is applied to shared counts, and federated learning trains the attention model across billboards without sharing data.
+\item A full edge MLOps loop: containerized deployment, over-the-air (OTA) model updates, store-and-forward resilience, energy-aware duty cycling, and self-health monitoring.
+\item A systematic evaluation of accuracy, latency, bandwidth, energy, and privacy trade-offs under constrained edge resources.
+\end{itemize}
+
+%=====================================================
+\section{Background and Related Work}
+%=====================================================
+\textbf{Edge and fog computing.} Edge computing places computation near data sources to reduce latency and bandwidth and to keep sensitive data local~\cite{shi2016edge,satya2017emergence}. Fog computing extends this with an intermediate layer between devices and the cloud~\cite{bonomi2012fog,buyya2019fog}. Reference models such as OpenFog~\cite{openfog2017} and ETSI Multi-access Edge Computing (MEC)~\cite{etsimec} define these layers; EdgeSight maps its tiers onto them.
+
+\textbf{Efficient on-device inference.} Efficient architectures~\cite{howard2017mobilenets}, quantization~\cite{jacob2018quant}, pruning~\cite{han2016deep}, knowledge distillation~\cite{hinton2015kd}, and neural architecture search~\cite{zoph2017nas} make deep models deployable on constrained hardware, including microcontrollers via TinyML~\cite{warden2019tinyml}.
+
+\textbf{Collaborative and private learning.} Federated Averaging (FedAvg)~\cite{mcmahan2017fedavg} trains shared models without centralizing data; Flower~\cite{beutel2020flower} provides a practical framework. Differential privacy~\cite{dwork2006dp} gives formal guarantees for released statistics.
+
+\textbf{Perception and decision components.} We build on single-stage detectors~\cite{yolov8}, tracking-by-detection~\cite{zhang2022bytetrack}, face landmark pipelines~\cite{lugaresi2019mediapipe}, Grad-CAM explanations~\cite{selvaraju2017gradcam}, and Thompson sampling for bandit decision-making~\cite{chapelle2011thompson}.
+
+\textbf{Gap.} Existing OOH measurement is estimate-based and centralized. To our knowledge, no course-scale system combines on-device attention measurement, adaptive content, verifiable billing, and privacy-preserving collaborative learning in one edge-native design. EdgeSight targets this gap.
+
+%=====================================================
+\section{Requirements}
+%=====================================================
+\textbf{Functional requirements.}
+\begin{itemize}
+\item[F1] Count passers-by (OTS) and vehicles in real time.
+\item[F2] Classify per-person attention (looking or not looking) and measure dwell time.
+\item[F3] Attribute impressions to the creative being displayed.
+\item[F4] Adapt the displayed creative to maximize attention.
+\item[F5] Publish signed, aggregated metrics; buffer them when offline.
+\item[F6] Aggregate multiple billboards at a fog gateway and visualize them in Grafana.
+\item[F7] Support OTA model updates and federated retraining.
+\item[F8] Forecast audience size per time slot and recommend slot pricing.
+\end{itemize}
+
+\textbf{Non-functional requirements.}
+\begin{itemize}
+\item[N1] No raw images leave the billboard node.
+\item[N2] At least 10~FPS end-to-end under a Raspberry-Pi-class resource budget.
+\item[N3] Uplink traffic at least two orders of magnitude lower than raw video streaming.
+\item[N4] Tamper-evident metric records.
+\item[N5] Graceful operation during network outages.
+\end{itemize}
+
+%=====================================================
+\section{System Architecture}
+%=====================================================
+EdgeSight follows a four-tier edge--cloud continuum (Fig.~\ref{fig:arch}). Each task runs at the lowest tier that satisfies its latency, privacy, and resource needs.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  tier/.style={draw, rounded corners, thick, text width=3.5cm, minimum height=4.6cm,
+               align=left, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Latex}, thick}]
+\node[tier, fill=gray!10] (t0) {\textbf{Tier 0: Sensor Node}\\(ESP32, simulated in Wokwi)\\[3pt]
+$\bullet$ PIR motion sensor\\ $\bullet$ Ambient light sensor\\ $\bullet$ Wake/sleep trigger\\ $\bullet$ Heartbeat\\ $\bullet$ Optional TinyML motion model};
+\node[tier, fill=blue!8, right=0.55cm of t0] (t1) {\textbf{Tier 1: Billboard Edge Node}\\(laptop, Docker-limited to Pi-class)\\[3pt]
+$\bullet$ Ad display + camera\\ $\bullet$ INT8 person/vehicle detector\\ $\bullet$ Multi-object tracker\\ $\bullet$ Distilled INT8 attention CNN\\ $\bullet$ Metrics + bandit selector\\ $\bullet$ SQLite + signed hash-chain\\ $\bullet$ Health monitor, FL client};
+\node[tier, fill=green!8, right=0.55cm of t1] (t2) {\textbf{Tier 2: Fog Gateway}\\(Docker containers)\\[3pt]
+$\bullet$ Mosquitto MQTT broker\\ $\bullet$ InfluxDB time series\\ $\bullet$ Log signature verifier\\ $\bullet$ Flower FL server (FedAvg)\\ $\bullet$ OTA model registry\\ $\bullet$ DP aggregation\\ $\bullet$ SLM insight Q\&A (stretch)};
+\node[tier, fill=orange!10, right=0.55cm of t2] (t3) {\textbf{Tier 3: Cloud}\\[3pt]
+$\bullet$ Grafana dashboards\\ $\bullet$ Audience forecasting\\ $\bullet$ Slot pricing advisor\\ $\bullet$ QR attribution joins\\ $\bullet$ Creative pre-testing (stretch)\\ $\bullet$ Campaign reports};
+\draw[arr] (t0) -- node[above,font=\scriptsize]{MQTT} (t1);
+\draw[arr] (t1) -- node[above,font=\scriptsize]{MQTT/TLS} node[below,font=\scriptsize]{metrics only} (t2);
+\draw[arr] (t2) -- node[above,font=\scriptsize]{HTTPS} (t3);
+\draw[arr, dashed] (t2.south) to[bend left=18] node[below,font=\scriptsize]{OTA models, FL global weights} (t1.south);
+\end{tikzpicture}
+\caption{EdgeSight four-tier architecture. Raw video never leaves Tier~1; only signed, aggregated metrics flow upward. Model updates flow downward.}
+\label{fig:arch}
+\end{figure*}
+
+\textbf{Tier 0 (sensor node).} A simulated ESP32 with a motion (PIR) sensor and a light sensor duty-cycles the vision pipeline. It wakes the pipeline on motion and sleeps it, dimming the display, when the scene is empty.
+
+\textbf{Tier 1 (billboard node).} A laptop serves as the billboard: its screen displays rotating ad creatives and its webcam observes the audience. All perception and decision logic runs here inside Docker, with CPU and memory limited to approximate a Raspberry Pi~4.
+
+\textbf{Tier 2 (fog gateway).} The gateway aggregates several billboards; two extra billboards are simulated by replaying recorded pedestrian and traffic video. It hosts the broker, the time-series store, the federated learning server, and the OTA model registry.
+
+\textbf{Tier 3 (cloud).} The cloud tier holds long-horizon analytics: Grafana dashboards, forecasting, pricing, and attribution.
+
+%=====================================================
+\section{Methodology and Features}
+%=====================================================
+\subsection{Perception Pipeline (Tier 1)}
+A YOLOv8n detector~\cite{yolov8}, exported to ONNX and quantized to INT8, detects persons and vehicles (car, bus, truck, motorbike). A ByteTrack-style tracker~\cite{zhang2022bytetrack} assigns temporary anonymous IDs. These IDs are never stored beyond the track's lifetime. For each tracked person, a face crop is passed to the attention classifier.
+
+\subsection{Attention Classifier via Knowledge Distillation}
+\textbf{Teacher.} The teacher is a heavyweight pipeline: MediaPipe Face Mesh~\cite{lugaresi2019mediapipe} followed by head-pose estimation (PnP). It labels a face as \emph{looking} if $|\text{yaw}|<\theta_y$ and $|\text{pitch}|<\theta_p$.
+
+\textbf{Student.} The student is a tiny CNN on $64\times64$ face crops, trained on teacher soft labels~\cite{hinton2015kd}. It is then pruned and quantized (PTQ and QAT)~\cite{jacob2018quant}, and its architecture is optionally searched by latency-constrained NAS. This reuses the Assignment~3 and~4 pipelines.
+
+\subsection{Advertising Metrics}
+For a time window, let $P$ be the set of tracked persons and $t_p$ the cumulative time person $p$ was classified as looking. We define:
+\begin{align}
+\text{OTS} &= |P|, \qquad \text{Imp} = |\{p\in P : t_p \geq \tau\}|,\\
+\text{AR} &= \text{Imp}/\text{OTS}, \qquad \overline{D} = \tfrac{1}{\text{Imp}}\textstyle\sum_{t_p\geq\tau} t_p,
+\end{align}
+with $\tau=1$\,s. Every impression is attributed to the creative on screen at that moment.
+
+\subsection{Vehicle Exposure}
+Vehicle speed $v$ is estimated from tracked pixel displacement using a ground-plane homography calibrated on the replayed traffic video. For a visibility distance $d$, driver exposure time is $E=d/v$. The node reports per-window vehicle counts and mean exposure as billable driver OTS.
+
+\subsection{Self-Optimizing Billboard (Adaptive Content)}
+Creative selection is a contextual multi-armed bandit. The context is bucketed by crowd size and time of day. Each creative $k$ in context $c$ holds a $\text{Beta}(\alpha_{k,c},\beta_{k,c})$ posterior over its attention probability. At each slot, Thompson sampling~\cite{chapelle2011thompson} draws from every posterior and displays the creative with the highest draw. Each exposed viewer updates $\alpha$ if an impression occurs and $\beta$ otherwise. The decision runs on-device in under 1\,ms, so the billboard reacts while the audience is still present, which a cloud round trip cannot guarantee.
+
+\subsection{Proof-of-Attention (Tamper-Evident Logs)}
+Each metric record $r_i$ is chained as $h_i=\text{SHA256}(h_{i-1}\,\|\,r_i)$ and signed with a per-device Ed25519 key. The fog tier verifies signatures and chain continuity, so any insertion, deletion, or edit of records is detectable. This enables cost-per-thousand \emph{verified} impressions billing.
+
+\subsection{Communication and Resilience}
+Metrics are published as compact JSON on MQTT topics of the form \texttt{edgesight/<site>/metrics}, over TLS with per-device credentials. When the broker is unreachable, records are buffered in SQLite and replayed in order on reconnection (store-and-forward).
+
+\subsection{Federated Learning}
+Three billboard clients fine-tune the attention student on their local, naturally non-IID data, since sites differ in camera angle, lighting, and crowd. A Flower server~\cite{beutel2020flower} aggregates the updates with FedAvg~\cite{mcmahan2017fedavg}. We compare federated training with centralized training, and IID with non-IID partitions.
+
+\subsection{Privacy and Security}
+\begin{itemize}
+\item No frames or face crops are persisted or transmitted.
+\item Any debug view blurs faces.
+\item Shared counts receive Laplace noise with sensitivity 1 and budget $\varepsilon$~\cite{dwork2006dp}.
+\item MQTT runs over TLS with per-device credentials.
+\end{itemize}
+A threat model covers eavesdropping, metric inflation by the operator, device tampering, and re-identification.
+
+\subsection{Explainability}
+Grad-CAM~\cite{selvaraju2017gradcam} on the attention student shows which facial regions drive the decision, and we measure its latency overhead.
+
+\subsection{Edge MLOps and OTA Updates}
+All tiers run under docker-compose. New model versions are published to the fog registry and announced on an MQTT topic. Nodes download a new model, verify its checksum, and hot-swap it without downtime. GitHub Actions runs unit tests on every push.
+
+\subsection{Energy Awareness and Self-Health Monitoring}
+The Tier~0 trigger lets the node skip inference and dim the display on an empty scene, and the dashboard reports the estimated energy saved. The node raises maintenance alerts for a blocked camera (via a frame brightness and blur check), a frozen or blank display, or an abnormal drop in detections.
+
+\subsection{Cloud Analytics}
+Per-slot audience forecasts drive a pricing advisor that suggests relative slot prices. Unique QR codes per creative and per site link scans to impressions, measuring the funnel from looking to scanning. As stretch goals, a creative pre-testing regressor predicts the attention rate of a new ad from its visual features, and a small language model at the fog tier answers natural-language questions over the metrics.
+
+%=====================================================
+\section{Mapping to Course Content}
+%=====================================================
+Table~\ref{tab:map} maps every course topic to a concrete EdgeSight component, covering all three CLOs.
+
+\begin{table*}[t]
+\centering
+\caption{Course topics, CLOs, and their realization in EdgeSight}
+\label{tab:map}
+\footnotesize
+\begin{tabular}{p{5.6cm} p{0.7cm} p{10.2cm}}
+\toprule
+\textbf{Course topic} & \textbf{CLO} & \textbf{EdgeSight component}\\
+\midrule
+Edge vs.\ fog vs.\ cloud; edge--cloud continuum & 1 & Four-tier design with per-task placement justification\\
+Taxonomy; MEC, cloudlets, OpenFog/ETSI MEC & 1 & Tiers mapped onto OpenFog and ETSI MEC layers\\
+Edge hardware trade-offs & 1 & Pi-class Docker limits; MCU vs.\ SBC vs.\ accelerator comparison\\
+MQTT/CoAP/BLE/LoRaWAN; bandwidth & 1 & MQTT over TLS; raw-video vs.\ metadata bandwidth experiment\\
+Data acquisition and stream processing; edge databases & 1,2 & Camera stream pipeline, SQLite on device, InfluxDB at fog\\
+Edge-AI model lifecycle & 2 & Train $\rightarrow$ compress $\rightarrow$ export $\rightarrow$ deploy $\rightarrow$ monitor $\rightarrow$ OTA update\\
+Compression I: PTQ, QAT, pruning & 2 & INT8 detector and student; pruned student variants\\
+Compression II: KD, efficient architectures, NAS & 2 & Head-pose teacher $\rightarrow$ tiny CNN student; latency-constrained NAS\\
+On-device inference: ONNX Runtime, TFLite, TinyML & 2 & ONNX Runtime on Tier~1; optional TinyML motion model on ESP32\\
+Federated learning; non-IID data & 3 & Flower FedAvg across three billboard sites with non-IID data\\
+Edge-AI applications: smart cities, video analytics & 3 & Billboard audience and traffic analytics; anonymous pedestrian-flow data\\
+Security and privacy; differential privacy & 3 & No-frame policy, TLS, Ed25519 hash-chain, Laplace DP, threat model\\
+Explainability and trust & 3 & Grad-CAM on the student with latency overhead measured\\
+Orchestration and MLOps: Docker, OTA, CI/CD & 2 & docker-compose, OTA hot-swap, GitHub Actions\\
+Benchmarking; Edge-LLMs/SLMs & 3 & Latency/energy/accuracy trade-off study; SLM insight Q\&A\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+%=====================================================
+\section{Evaluation Plan}
+%=====================================================
+Table~\ref{tab:eval} lists the planned experiments. The values shown are design targets, not results; measured results will replace them in the final report.
+
+\begin{table*}[t]
+\centering
+\caption{Planned experiments and targets}
+\label{tab:eval}
+\footnotesize
+\begin{tabular}{p{3.4cm} p{5.6cm} p{5.2cm} p{2.4cm}}
+\toprule
+\textbf{Experiment} & \textbf{Metric} & \textbf{Setup} & \textbf{Target}\\
+\midrule
+Counting accuracy & OTS and impression error vs.\ hand-counted ground truth & Short labeled webcam and pedestrian clips (e.g., MOT17~\cite{milan2016mot}) & $\leq$10\% error\\
+Attention KD & Accuracy, size, latency: teacher vs.\ FP32 student vs.\ INT8 student & Held-out teacher-labeled face crops & $\leq$3\% drop vs.\ teacher\\
+Compression & FPS, CPU, RAM, model size: FP32 vs.\ INT8 vs.\ pruned & Docker limited to Pi-class resources & $\geq$10 FPS\\
+Bandwidth & Bytes/hour: raw video vs.\ metadata & Same 10-min session & $\geq$100$\times$ reduction\\
+Adaptive content & Attention rate: bandit vs.\ round-robin & Replayed audience traces & AR improvement\\
+Federated learning & Accuracy: FL vs.\ centralized; IID vs.\ non-IID & 3 simulated clients, FedAvg & Within 5\% of centralized\\
+Differential privacy & Count error vs.\ $\varepsilon\in\{0.1,0.5,1,\infty\}$ & Hourly aggregates & Privacy/utility curve\\
+Resilience & Data loss across a network outage & Broker disconnected for 5 min & Zero loss\\
+Integrity & Tamper detection rate & Injected edits and deletions & 100\% detected\\
+End-to-end latency & Frame $\rightarrow$ Grafana delay & Full stack & $<$2\,s\\
+Energy & Estimated CPU energy with vs.\ without duty cycling & Idle vs.\ active scene & Measurable saving\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Testing.} pytest unit tests cover metric computation, the hash-chain and signature verifier, the bandit update, and MQTT payload schemas. Integration tests run the full stack under docker-compose. GitHub Actions executes the tests on every push.
+
+%=====================================================
+\section{Implementation Plan}
+%=====================================================
+\textbf{Stack.} Python, OpenCV, Ultralytics YOLOv8, ONNX Runtime, PyTorch, MediaPipe, Flower, paho-mqtt, Mosquitto, SQLite, InfluxDB, Grafana, Docker Compose, Wokwi (ESP32), GitHub Actions.
+
+\textbf{Data.} Live webcam sessions with consenting participants, public pedestrian-tracking video~\cite{milan2016mot}, and publicly licensed traffic footage for vehicle exposure.
+
+\textbf{Feature priority.}
+\begin{itemize}
+\item \emph{Core:} perception pipeline, attention KD, compression, metrics, adaptive content, vehicle exposure, signed logs, store-and-forward, MQTT, Grafana, benchmarks.
+\item \emph{Extended:} federated learning, differential privacy, OTA updates, ESP32 duty cycling, health monitoring, QR attribution, forecasting and pricing.
+\item \emph{Stretch:} NAS, Grad-CAM, creative pre-testing, SLM insight Q\&A.
+\end{itemize}
+
+%=====================================================
+\section{Ethics and Limitations}
+%=====================================================
+EdgeSight deliberately performs \emph{no} demographic inference (age, gender, or emotion) and no identity recognition. Tracking IDs are ephemeral, and only aggregate, optionally differentially private counts are released. A real deployment would require visible signage and compliance with local data-protection law.
+
+\textbf{Limitations.} A laptop under Docker resource limits only approximates edge hardware. Webcam-based attention is a head-pose proxy rather than true eye gaze. Vehicle speed estimates depend on camera calibration.
+
+%=====================================================
+\section{Expected Outcomes}
+%=====================================================
+EdgeSight is expected to show that physical advertising can become measurable, adaptive, and auditable, with the measurement occurring entirely at the edge. The deliverables are:
+\begin{itemize}
+\item A working multi-tier system with a live demonstration.
+\item A public GitHub repository with Docker deployment and reproducible benchmarks.
+\item This IEEE-format report, extended with measured results.
+\end{itemize}
+
+\begin{thebibliography}{99}
+\bibitem{shi2016edge} W. Shi, J. Cao, Q. Zhang, Y. Li, and L. Xu, ``Edge computing: Vision and challenges,'' \emph{IEEE Internet Things J.}, vol.~3, no.~5, pp.~637--646, 2016.
+\bibitem{satya2017emergence} M. Satyanarayanan, ``The emergence of edge computing,'' \emph{Computer}, vol.~50, no.~1, pp.~30--39, 2017.
+\bibitem{bonomi2012fog} F. Bonomi, R. Milito, J. Zhu, and S. Addepalli, ``Fog computing and its role in the Internet of Things,'' in \emph{Proc. MCC Workshop on Mobile Cloud Computing}, 2012.
+\bibitem{buyya2019fog} R. Buyya and S. N. Srirama, Eds., \emph{Fog and Edge Computing: Principles and Paradigms}. Wiley, 2019.
+\bibitem{openfog2017} OpenFog Consortium, ``OpenFog reference architecture for fog computing,'' 2017.
+\bibitem{etsimec} ETSI, ``Multi-access Edge Computing (MEC); Framework and reference architecture,'' ETSI GS MEC 003.
+\bibitem{howard2017mobilenets} A. G. Howard \emph{et al.}, ``MobileNets: Efficient convolutional neural networks for mobile vision applications,'' arXiv:1704.04861, 2017.
+\bibitem{jacob2018quant} B. Jacob \emph{et al.}, ``Quantization and training of neural networks for efficient integer-arithmetic-only inference,'' in \emph{Proc. CVPR}, 2018.
+\bibitem{han2016deep} S. Han, H. Mao, and W. J. Dally, ``Deep compression: Compressing deep neural networks with pruning, trained quantization and Huffman coding,'' in \emph{Proc. ICLR}, 2016.
+\bibitem{hinton2015kd} G. Hinton, O. Vinyals, and J. Dean, ``Distilling the knowledge in a neural network,'' arXiv:1503.02531, 2015.
+\bibitem{zoph2017nas} B. Zoph and Q. V. Le, ``Neural architecture search with reinforcement learning,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{warden2019tinyml} P. Warden and D. Situnayake, \emph{TinyML}. O'Reilly Media, 2019.
+\bibitem{mcmahan2017fedavg} B. McMahan, E. Moore, D. Ramage, S. Hampson, and B. A. y Arcas, ``Communication-efficient learning of deep networks from decentralized data,'' in \emph{Proc. AISTATS}, 2017.
+\bibitem{beutel2020flower} D. J. Beutel \emph{et al.}, ``Flower: A friendly federated learning research framework,'' arXiv:2007.14390, 2020.
+\bibitem{dwork2006dp} C. Dwork, F. McSherry, K. Nissim, and A. Smith, ``Calibrating noise to sensitivity in private data analysis,'' in \emph{Proc. TCC}, 2006.
+\bibitem{chapelle2011thompson} O. Chapelle and L. Li, ``An empirical evaluation of Thompson sampling,'' in \emph{Proc. NeurIPS}, 2011.
+\bibitem{yolov8} G. Jocher, A. Chaurasia, and J. Qiu, ``Ultralytics YOLOv8,'' software, 2023.
+\bibitem{zhang2022bytetrack} Y. Zhang \emph{et al.}, ``ByteTrack: Multi-object tracking by associating every detection box,'' in \emph{Proc. ECCV}, 2022.
+\bibitem{lugaresi2019mediapipe} C. Lugaresi \emph{et al.}, ``MediaPipe: A framework for building perception pipelines,'' arXiv:1906.08172, 2019.
+\bibitem{selvaraju2017gradcam} R. R. Selvaraju \emph{et al.}, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \emph{Proc. ICCV}, 2017.
+\bibitem{milan2016mot} A. Milan, L. Leal-Taix\'e, I. Reid, S. Roth, and K. Schindler, ``MOT16: A benchmark for multi-object tracking,'' arXiv:1603.00831, 2016.
+\end{thebibliography}
+
+\end{document}
