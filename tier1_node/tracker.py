@@ -1,6 +1,7 @@
 """Lightweight IoU tracker with ephemeral IDs (no appearance features, nothing identifying).
 
-Greedy IoU matching (highest IoU first); unmatched tracks survive `max_age` missed frames so
+Greedy IoU matching (highest IoU first), then a centroid-distance fallback for fast motion close to
+the camera (consecutive boxes may barely overlap). Unmatched tracks survive `max_age` missed frames so
 short detector dropouts do not create new IDs (which would inflate OTS).
 """
 from __future__ import annotations
@@ -9,8 +10,9 @@ import numpy as np
 
 
 class SimpleTracker:
-    def __init__(self, iou_threshold: float = 0.3, max_age: int = 5):
+    def __init__(self, iou_threshold: float = 0.3, max_age: int = 5, center_dist: float = 0.0):
         self.iou_threshold = iou_threshold
+        self.center_dist = center_dist  # max centre distance as a fraction of the box diagonal (0 = off)
         self.max_age = max_age
         self.tracks: dict[int, np.ndarray] = {}   # id -> bbox (only live tracks)
         self.missed: dict[int, int] = {}
@@ -40,6 +42,28 @@ class SimpleTracker:
             self.tracks[ti] = dets[di][:4]
             self.missed[ti] = 0
             out.append((ti, dets[di]))
+        if self.center_dist > 0:
+            cand = []
+            for di, d in enumerate(dets):
+                if di in used_d:
+                    continue
+                c = np.array([(d[0] + d[2]) / 2, (d[1] + d[3]) / 2])
+                diag = float(np.hypot(d[2] - d[0], d[3] - d[1])) + 1e-6
+                for ti, tb in self.tracks.items():
+                    if ti in used_t:
+                        continue
+                    tc = np.array([(tb[0] + tb[2]) / 2, (tb[1] + tb[3]) / 2])
+                    dist = float(np.linalg.norm(c - tc)) / diag
+                    if dist <= self.center_dist:
+                        cand.append((dist, ti, di))
+            for dist, ti, di in sorted(cand):
+                if ti in used_t or di in used_d:
+                    continue
+                used_t.add(ti)
+                used_d.add(di)
+                self.tracks[ti] = dets[di][:4]
+                self.missed[ti] = 0
+                out.append((ti, dets[di]))
         for di, d in enumerate(dets):
             if di not in used_d:
                 tid = self.next_id

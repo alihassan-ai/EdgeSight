@@ -65,8 +65,10 @@ class EdgeSightNode:
 
         self.detector = build_detector(cfg, variant)
         self.detector.conf_thr = site.get("conf_threshold", self.detector.conf_thr)
-        self.people = SimpleTracker()
-        self.cars = SimpleTracker()
+        tc = n.get("tracker", {})
+        self.people = SimpleTracker(tc.get("iou_threshold", 0.3), tc.get("max_age_frames", 5),
+                                    tc.get("center_dist", 0.0))
+        self.cars = SimpleTracker(tc.get("iou_threshold", 0.3), tc.get("max_age_frames", 5))
         att = n["attention"]
         self.min_look = att["min_look_duration_s"]
         self.match_radius = att["match_radius_px"]

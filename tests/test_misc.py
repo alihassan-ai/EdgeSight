@@ -125,3 +125,12 @@ def test_mqtt_client_factory_creds_and_tls(monkeypatch, tmp_path):
     cfg["mqtt"]["tls"], cfg["mqtt"]["ca_cert"] = True, str(tmp_path / "ca.crt")
     assert make_client("y", cfg=cfg)._ssl_context is not None
     assert topic("site_a", "metrics", cfg=cfg) == "edgesight/site_a/metrics"
+
+
+def test_tracker_centroid_fallback_for_fast_motion():
+    t = SimpleTracker(iou_threshold=0.2, max_age=5, center_dist=0.6)
+    (tid, _), = t.update([[0, 0, 100, 200, 0.9, 0]])
+    # moved 90 px right: IoU ~0.05 but centre shift 0.4 x diagonal -> same person
+    assert t.update([[90, 0, 190, 200, 0.9, 0]])[0][0] == tid
+    # far away detection -> new ID
+    assert t.update([[600, 0, 700, 200, 0.9, 0]])[0][0] != tid

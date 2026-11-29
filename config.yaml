@@ -38,6 +38,10 @@ node:
   creative_duration_s: 10
   creatives: [coffee, phone, sneaker, food]
   realtime_replay: true      # pace video files at native FPS
+  tracker:
+    iou_threshold: 0.2       # looser matching: boxes jitter when people turn
+    max_age_frames: 20       # keep a lost track ~2 s at 10 FPS (live test T02: 5 frames over-counted 11x)
+    center_dist: 0.6         # fallback match if centres are within 0.6 x box diagonal (fast motion)
   attention:
     backend: detection       # detection (full-range, ~5 m) | mesh (FaceMesh, ~2 m)
     yaw_threshold_deg: 30
