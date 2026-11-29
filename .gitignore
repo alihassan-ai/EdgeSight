@@ -9,3 +9,5 @@ face_crops/
 .DS_Store
 reuse/
 tier1_node/keys/
+logs/
+face_crops/
