@@ -85,3 +85,16 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - benchmarks/outage_test.py + tamper_test.py are the OLD fabricated/fake versions → replace in B4 (chaos) with real tests; old CSVs must not be cited.
 - Tracker: SimpleTracker (IoU). Attention teacher: MediaPipe FaceMesh + solvePnP yaw/pitch.
 - KD attention student: future work.
+
+## Manual live test log (TESTING_MANUAL.md) — session 1, 2026-11-29 23:15–23:46
+| Test | Result | Notes |
+|---|---|---|
+| T01 | PASS | Active billboards 4, verified 100 %, smoke 12/12 (Grafana pw typo: 3rd char is lowercase L) |
+| T02 | PASS after fix | 1 person counted 11x (IoU tracker ID switches) → tracker max_age 20, IoU 0.2, centroid fallback (commit 0307a2f); re-test: 2 people x 2 visits → 5 |
+| T03 | PASS | exactly 1 impression, box green/LOOK |
+| T04 | PASS | dwell 5.7–7.4 s |
+| T05 | PASS | coffee +1, food +1 attributed correctly |
+| T06 | PARTIAL after fix | reward changed to "any viewer looks ≥1 s in slot" (commit 6dd2ca2); phone share 29%→14%→43%, phone top posterior; dim room → camera_blocked alerts limited detection. Re-test in good light ~5 min |
+| T07 | PASS | speeds 4.7–22 km/h (mostly 7–15); vehicle_count is per-window presence |
+| T08–T16 | TODO (tomorrow before demo) | start: make demo SITES="site_b site_c site_traffic"; python -m tier1_node.run --site site_a; set_epsilon inf |
+Old site_a bandit state archived: data/node/site_a/bandit.db.before-T06-2341
