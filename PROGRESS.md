@@ -25,7 +25,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
   - Run: `bash scripts/get_videos.sh`
 - [!] A3 Traffic homography calibrated (car-length scale 1.85 cm/px); figure done. LIMITATION: traffic.mp4 is a parking lot → measured 8–12 km/h (n=4 tracks, results/traffic_calibration.csv), not 20–60; YOLOv8n COCO detects top-down cars in only ~18% of frames
   - Run: `python -m benchmarks.calibrate_traffic`
-- [ ] A4 Detector compression: YOLOv8n ONNX FP32@640, FP32@320, INT8@320; agreement/latency/FPS/size
+- [x] A4 Detector compression (int8_320: 3.52 MB, 13.5 ms, 81% agreement; fp32_320 84%; see CSV): YOLOv8n ONNX FP32@640, FP32@320, INT8@320; agreement/latency/FPS/size
   - Out: results/detector_compression.csv, results/plots/detector_tradeoff.png; config detector.variant; pytest
   - Run: `python -m models.export_detectors && python -m benchmarks.detector_compression`
 - [ ] A5 Federated forecaster (Flower, 4 clients, FedAvg): centralized vs FedAvg vs local; IID vs non-IID; comm bytes

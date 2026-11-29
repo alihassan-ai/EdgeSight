@@ -1,0 +1,4 @@
+variant,imgsz,size_mb,latency_ms_mean,latency_ms_p95,fps,agreement_all,agreement_person,agreement_vehicle,precision_vs_ref,ref_detections,variant_detections,frames,threads,conf,cpu
+fp32_640,640,12.85,66.32,74.29,15.1,1.0,1.0,1.0,1.0,240,240,427,2,0.4,Intel(R) Core(TM) i9-9980HK CPU @ 2.40GHz
+fp32_320,320,12.72,16.97,21.02,58.9,0.842,0.855,0.615,0.944,240,214,427,2,0.4,Intel(R) Core(TM) i9-9980HK CPU @ 2.40GHz
+int8_320,320,3.52,13.49,17.14,74.1,0.812,0.833,0.462,0.97,240,201,427,2,0.4,Intel(R) Core(TM) i9-9980HK CPU @ 2.40GHz
