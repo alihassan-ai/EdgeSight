@@ -56,15 +56,15 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [x] → STOP: Phase B report (pass/fail table)
 
 ## PHASE C — security (target 17:30)
-- [ ] C1 Secrets in .env (+.env.example); history secret scan; rotate leaked
-- [ ] C2 MQTT per-device auth, ACL, TLS (scripts/gen_certs.sh), anonymous off
-- [ ] C3 Grafana admin pw from .env, anon off, sign-up off; Influx token from .env
-- [ ] C4 Docker ports 127.0.0.1 (except QR), non-root, resource limits
-- [ ] C5 JSON schema validation at fog, size limit, replay protection (seq + ts window)
-- [ ] C6 Ed25519 private keys gitignored, chmod 600; OTA requires signature
-- [ ] C7 Privacy test: no frames/crops on disk or network
-- [ ] C8 bandit -r + pip-audit; fix high/medium
-- [ ] C9 SECURITY.md (STRIDE, mitigations, tests, residual risk)
+- [x] C1 .env/.env.example; gitleaks 0 findings (32 commits); old dev defaults in history already rotated
+- [x] C2 MQTT TLS-only 8883, per-device users (scripts/gen_mqtt_auth.py), default-deny ACL, anon off (tests/integration/test_security.py 16/16)
+- [x] C3 Grafana/Influx auth from .env, anon+signup off (tested 401)
+- [x] C4 ports localhost-only except QR, all containers non-root, cap_drop/no-new-privileges/read-only, limits
+- [x] C5 schema + size + seq/ts replay protection (unit + chaos tests)
+- [x] C6 keys 600/700, gitignored, test_secrets_never_tracked; OTA signature mandatory
+- [x] C7 test_privacy.py (fs diff + imwrite blocked + payload checks) + live uplink test
+- [~] C8 bandit 0 H/M; pip-audit: fog image upgraded (flwr 1.45, cryptography 50, protobuf 6) — NEEDS redeploy+retest after Docker restart (disk-full incident); node protobuf/torch residual
+- [x] C9 SECURITY.md
 - [ ] → STOP: Phase C report
 
 ## PHASE D — docs (target 18:00)
@@ -77,6 +77,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - `make demo` / `make stop` · Grafana http://localhost:3000 · smoke: `bash scripts/smoke_test.sh`
 
 ## Notes for report
+- 2026-11-29 ~16:00: host disk full (Docker.raw ~103 GB) → Docker hung; with user approval pruned build cache, purged pip cache, restarting Docker.
 - Chaos testing found 3 real fog bugs (B4): IndexError race in write buffer, verifier state saved before write (lost redelivery), buffered points without timestamps overwrote each other in InfluxDB. All fixed + rerun.
 - Attention backend switched to MediaPipe full-range face detection + keypoint head pose (FaceMesh found faces in 6/183 street_c frames vs 81 faces/58 frames).
 - Fog DP unbiased (no clamp); per-minute impressions panel can go negative at ε<∞ — expected.
