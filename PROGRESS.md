@@ -33,7 +33,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
   - Run: `python -m benchmarks.fl_experiment`
 - [x] A6 DP (Laplace, unbiased by default; ε=1: 0.96 people/window MAE, 6.2% aggregate err vs 32% if clamped; runtime change: python -m scripts.set_epsilon 0.5)
   - Out: results/dp_tradeoff.csv + plot; Grafana shows active ε. Run: `python -m benchmarks.dp_tradeoff`
-- [ ] A7 OTA: fog registry (HTTP) + MQTT announce; Ed25519 + SHA256; hot-swap; reject tampered/unsigned; Grafana "model version per site"
+- [x] A7 OTA (verified live: applied + hot-swap; tamper→sha256_mismatch, unsigned, forged→bad_signature rejected): fog registry (HTTP) + MQTT announce; Ed25519 + SHA256; hot-swap; reject tampered/unsigned; Grafana "model version per site"
   - Run: `python -m tier2_fog.ota_publish --variant int8_320`
 - [ ] A8 Tier 0 ESP32 sketch + wokwi diagram + sim_sensor.py; duty-cycling; results/energy.csv; Grafana node state/energy
 - [ ] A9 Health monitor (blocked, frozen, detection drop, display stall) → edgesight/<site>/alerts; Grafana alerts panel

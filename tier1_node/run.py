@@ -104,7 +104,7 @@ class EdgeSightNode:
                                           subscriptions=[self.t_sensor, self.t_ota])
         ota_pub = key_dir / "ota_signing.pub"
         self.ota = OTAClient(site_id, self.detector, ota_pub.read_text().strip() if ota_pub.exists() else None,
-                             data / "models", lambda ev: self.publisher.send("ota", ev, qos=1))
+                             data / "models", self._ota_event)
 
         self.renderer = None
         if self.display:
@@ -135,6 +135,11 @@ class EdgeSightNode:
                 self.ota.on_announce(data)
         except (ValueError, TypeError):
             pass
+
+    def _ota_event(self, ev):
+        print(f"[{self.site_id}] OTA {ev['result']} {ev['version']} ({ev['reason']}, {ev['duration_ms']} ms); "
+              f"active={ev['active_version']}", flush=True)
+        self.publisher.send("ota", ev, qos=1)
 
     # ------------------------------------------------------------------ helpers
     def _alerts(self, alerts):
