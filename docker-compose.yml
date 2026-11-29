@@ -1,0 +1,51 @@
+version: '3.8'
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: edgesight-mosquitto
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./tier2_fog/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks:
+      - edgesight-net
+  influxdb:
+    image: influxdb:2.7
+    container_name: edgesight-influxdb
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=edgesight123
+      - DOCKER_INFLUXDB_INIT_ORG=edgesight
+      - DOCKER_INFLUXDB_INIT_BUCKET=billboard_metrics
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=edgesight-token
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    networks:
+      - edgesight-net
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: edgesight-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./tier3_cloud/grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - influxdb
+    networks:
+      - edgesight-net
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  influxdb_data:
+  grafana_data:
+networks:
+  edgesight-net:
+    driver: bridge

@@ -1,0 +1,34 @@
+# EdgeSight Configuration
+site_id: "billboard_a"
+tier0:
+  mqtt_topic: "edgesight/tier0/motion"
+tier1:
+  camera_id: 0
+  display:
+    fullscreen: true
+    creative_duration_s: 10
+  perception:
+    yolo_model: "yolov8n.pt"
+    confidence_threshold: 0.5
+  attention:
+    yaw_threshold_deg: 30
+    pitch_threshold_deg: 20
+    min_look_duration_s: 1.0
+  metrics:
+    db_path: "tier1_node/billboard.db"
+    publish_interval_s: 5
+tier2:
+  mqtt:
+    broker: "localhost"
+    port: 1883
+  influxdb:
+    url: "http://localhost:8086"
+    token: "edgesight-token"
+    org: "edgesight"
+    bucket: "billboard_metrics"
+tier3:
+  grafana:
+    port: 3000
+resources:
+  cpus: 1.5
+  memory_gb: 2.0
