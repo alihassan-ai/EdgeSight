@@ -73,7 +73,8 @@ class EdgeSightNode:
         self.teacher = None
         if self.kind == "pedestrian":
             from tier1_node.attention_teacher import AttentionTeacher
-            self.teacher = AttentionTeacher(att["yaw_threshold_deg"], att["pitch_threshold_deg"])
+            self.teacher = AttentionTeacher(att["yaw_threshold_deg"], att["pitch_threshold_deg"],
+                                            backend=att.get("backend", "detection"))
         self.looking_time: dict[int, float] = {}
         self.last_seen: dict[int, float] = {}
 

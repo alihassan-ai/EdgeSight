@@ -87,7 +87,8 @@
       "mode": "fixed",
       "fixedColor": "#5794F2"
      },
-     "unit": "none"
+     "unit": "none",
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -136,7 +137,8 @@
       "mode": "fixed",
       "fixedColor": "#73BF69"
      },
-     "unit": "none"
+     "unit": "none",
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -186,7 +188,8 @@
       "fixedColor": "#FADE2A"
      },
      "unit": "percentunit",
-     "decimals": 0
+     "decimals": 0,
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -236,7 +239,8 @@
       "fixedColor": "#B877D9"
      },
      "unit": "s",
-     "decimals": 1
+     "decimals": 1,
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -285,7 +289,8 @@
       "mode": "fixed",
       "fixedColor": "#73BF69"
      },
-     "unit": "none"
+     "unit": "none",
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -324,7 +329,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.kind == \"metrics\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/)\n  |> group(columns: [\"result\"]) |> sum() |> pivot(rowKey: [], columnKey: [\"result\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: now(), _value: float(v: if exists r.verified then r.verified else 0) /\n       float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0) + 1) * 1.0}))",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.kind == \"metrics\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/)\n  |> group(columns: [\"result\"]) |> sum() |> pivot(rowKey: [], columnKey: [\"result\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: now(), _value: float(v: if exists r.verified then r.verified else 0) /\n       float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0))}))",
      "refId": "A"
     }
    ],
@@ -351,7 +356,8 @@
         "value": 0.98
        }
       ]
-     }
+     },
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -390,7 +396,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"ots\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"ots\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -406,7 +412,8 @@
       "fillOpacity": 12,
       "showPoints": "never",
       "spanNulls": true
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -433,7 +440,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"impressions\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"impressions\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -449,7 +456,8 @@
       "fillOpacity": 12,
       "showPoints": "never",
       "spanNulls": true
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -575,7 +583,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"bandit\" and r._field =~ /^p_/) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: mean, createEmpty: false) |> group(columns: [\"_field\"])",
+     "query": "import \"strings\"\nfrom(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"bandit\" and r._field =~ /^p_/) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> map(fn: (r) => ({r with _field: strings.trimPrefix(v: r._field, prefix: \"p_\")})) |> group(columns: [\"_field\"]) |> aggregateWindow(every: 1m, fn: mean, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r._field})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -592,7 +600,8 @@
       "fillOpacity": 12,
       "showPoints": "never",
       "spanNulls": true
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -632,7 +641,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"vehicles\" and (r._field == \"vehicle_count\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"vehicles\" and (r._field == \"vehicle_count\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -649,7 +658,8 @@
       "fillOpacity": 12,
       "showPoints": "never",
       "spanNulls": true
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -676,7 +686,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"vehicles\" and (r._field == \"avg_speed_kmh\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> filter(fn: (r) => r._value > 0) |> aggregateWindow(every: 1m, fn: mean, createEmpty: false)",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"vehicles\" and (r._field == \"avg_speed_kmh\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> filter(fn: (r) => r._value > 0) |> aggregateWindow(every: 1m, fn: mean, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -694,7 +704,8 @@
       "fillOpacity": 12,
       "showPoints": "never",
       "spanNulls": true
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -732,7 +743,8 @@
       "fixedColor": "#FF9830"
      },
      "unit": "s",
-     "decimals": 0
+     "decimals": 0,
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -794,7 +806,8 @@
       "mode": "fixed",
       "fixedColor": "#73BF69"
      },
-     "unit": "none"
+     "unit": "none",
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -855,7 +868,8 @@
         "value": 1
        }
       ]
-     }
+     },
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -894,7 +908,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"privacy\" and r._field == \"epsilon_label\") |> group() |> last()",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"privacy\" and r._field == \"epsilon_label\") |> group() |> last() |> keep(columns: [\"_value\"])",
      "refId": "A"
     }
    ],
@@ -903,7 +917,8 @@
      "color": {
       "mode": "fixed",
       "fixedColor": "#B877D9"
-     }
+     },
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -912,7 +927,7 @@
      "calcs": [
       "lastNotNull"
      ],
-     "fields": "",
+     "fields": "/.*/",
      "values": false
     },
     "colorMode": "background",
@@ -953,7 +968,8 @@
       "fixedColor": "#B877D9"
      },
      "unit": "ms",
-     "decimals": 0
+     "decimals": 0,
+     "noValue": "0"
     },
     "overrides": []
    },
@@ -1113,7 +1129,28 @@
      }
     ]
    },
-   "options": {}
+   "options": {},
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "indexByName": {
+       "site_id": 0,
+       "state": 1,
+       "fps": 2,
+       "cpu_pct": 3,
+       "rss_mb": 4,
+       "model_version": 5,
+       "backlog": 6,
+       "energy_saved_pct": 7
+      },
+      "renameByName": {
+       "site_id": "billboard",
+       "backlog": "unsent records"
+      }
+     }
+    }
+   ]
   },
   {
    "id": 26,
@@ -1136,7 +1173,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"state_code\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: last, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"state_code\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: last, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -1163,7 +1200,8 @@
         }
        }
       }
-     ]
+     ],
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -1316,7 +1354,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"fps\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"fps\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -1333,7 +1371,8 @@
       "fillOpacity": 12,
       "showPoints": "never",
       "spanNulls": true
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -1360,7 +1399,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"model_version\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: last, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"model_version\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: last, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -1368,7 +1407,8 @@
     "defaults": {
      "color": {
       "mode": "palette-classic"
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": []
    },
@@ -1395,7 +1435,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"sensor\" and (r._field == \"motion\" or r._field == \"light\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: max, createEmpty: false)",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"sensor\" and (r._field == \"motion\" or r._field == \"light\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: max, createEmpty: false) |> map(fn: (r) => ({_time: r._time, _value: r._value, series: r.site_id + \" \" + r._field})) |> group(columns: [\"series\"])",
      "refId": "A"
     }
    ],
@@ -1410,13 +1450,14 @@
       "fillOpacity": 12,
       "showPoints": "never",
       "spanNulls": true
-     }
+     },
+     "displayName": "${__field.labels.series}"
     },
     "overrides": [
      {
       "matcher": {
-       "id": "byName",
-       "options": "light"
+       "id": "byRegexp",
+       "options": ".*light"
       },
       "properties": [
        {

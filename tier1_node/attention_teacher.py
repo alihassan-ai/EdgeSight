@@ -1,7 +1,10 @@
-"""Attention estimation: MediaPipe FaceMesh landmarks -> head pose (yaw/pitch) -> looking yes/no.
+"""Attention estimation: face -> head pose (yaw/pitch) -> looking yes/no.
 
-Head pose is computed from the face-plane normal of 3D landmarks (x, y in pixels; z from MediaPipe,
-same scale as x). No identity, no demographics, no crops stored: only (bbox, yaw, pitch, looking).
+Backends (config node.attention.backend):
+  detection (default): MediaPipe full-range face detector (works to ~5 m) + 6 keypoints; yaw/pitch from
+             the nose offset relative to eyes/mouth using a simple face-geometry model.
+  mesh     : MediaPipe FaceMesh (468 3-D landmarks, short range ~2 m); pose from the face-plane normal.
+No identity, no demographics, no crops stored: only (bbox, yaw, pitch, looking).
 """
 from __future__ import annotations
 
@@ -22,19 +25,43 @@ def head_pose(pts: np.ndarray) -> tuple[float, float]:
     return yaw, pitch
 
 
+# face geometry (cm): eye half-distance 3.2, nose protrusion 2.0, eye->nose 4.0, eye->mouth 7.0
+_K_YAW = 2.0 / 6.4
+_PITCH0, _K_PITCH = 4.0 / 7.0, 2.0 / 7.0
+
+
+def head_pose_keypoints(r_eye, l_eye, nose, mouth) -> tuple[float, float]:
+    """Yaw/pitch (deg) from 4 face keypoints (pixels). (0, 0) = facing the camera."""
+    r_eye, l_eye, nose, mouth = (np.asarray(p, dtype=float) for p in (r_eye, l_eye, nose, mouth))
+    mid = (r_eye + l_eye) / 2
+    eye_d = np.linalg.norm(l_eye - r_eye) + 1e-6
+    yaw = float(np.degrees(np.arctan(((nose[0] - mid[0]) / eye_d) / _K_YAW)))
+    em = mouth[1] - mid[1]
+    ratio = (nose[1] - mid[1]) / em if abs(em) > 1e-6 else _PITCH0
+    pitch = float(np.degrees(np.arctan((ratio - _PITCH0) / _K_PITCH)))
+    return yaw, pitch
+
+
 class AttentionTeacher:
-    def __init__(self, yaw_threshold=30, pitch_threshold=20, max_faces=5):
+    def __init__(self, yaw_threshold=30, pitch_threshold=20, max_faces=5, backend="detection"):
         import mediapipe as mp  # lazy: heavy import, only on pedestrian sites
         self.yaw_thr = yaw_threshold
         self.pitch_thr = pitch_threshold
-        self.face_mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=False, max_num_faces=max_faces, refine_landmarks=False,
-            min_detection_confidence=0.5, min_tracking_confidence=0.5)
+        self.backend = backend
+        if backend == "mesh":
+            self.face_mesh = mp.solutions.face_mesh.FaceMesh(
+                static_image_mode=False, max_num_faces=max_faces, refine_landmarks=False,
+                min_detection_confidence=0.5, min_tracking_confidence=0.5)
+        else:
+            self.face_det = mp.solutions.face_detection.FaceDetection(model_selection=1,
+                                                                      min_detection_confidence=0.5)
 
     def is_looking(self, yaw: float, pitch: float) -> bool:
         return abs(yaw) < self.yaw_thr and abs(pitch) < self.pitch_thr
 
     def detect_faces(self, frame: np.ndarray) -> list[dict]:
+        if self.backend != "mesh":
+            return self._detect_kp(frame)
         h, w = frame.shape[:2]
         res = self.face_mesh.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         faces = []
@@ -45,6 +72,21 @@ class AttentionTeacher:
             x2, y2 = pts[:, :2].max(0)
             bbox = (max(0, int(x1)), max(0, int(y1)), min(w, int(x2)), min(h, int(y2)))
             faces.append({"bbox": bbox, "yaw": yaw, "pitch": pitch, "looking": self.is_looking(yaw, pitch)})
+        return faces
+
+
+    def _detect_kp(self, frame):
+        h, w = frame.shape[:2]
+        res = self.face_det.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        faces = []
+        for d in res.detections or []:
+            bb = d.location_data.relative_bounding_box
+            kp = [(p.x * w, p.y * h) for p in d.location_data.relative_keypoints]
+            yaw, pitch = head_pose_keypoints(kp[0], kp[1], kp[2], kp[3])
+            x1, y1 = max(0, int(bb.xmin * w)), max(0, int(bb.ymin * h))
+            x2, y2 = min(w, int((bb.xmin + bb.width) * w)), min(h, int((bb.ymin + bb.height) * h))
+            faces.append({"bbox": (x1, y1, x2, y2), "yaw": yaw, "pitch": pitch,
+                          "looking": self.is_looking(yaw, pitch)})
         return faces
 
 

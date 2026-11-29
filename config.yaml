@@ -39,6 +39,7 @@ node:
   creatives: [coffee, phone, sneaker, food]
   realtime_replay: true      # pace video files at native FPS
   attention:
+    backend: detection       # detection (full-range, ~5 m) | mesh (FaceMesh, ~2 m)
     yaw_threshold_deg: 30
     pitch_threshold_deg: 20
     min_look_duration_s: 1.0

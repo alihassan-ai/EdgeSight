@@ -49,6 +49,10 @@ def panel(kind, title, desc, x, y, w, h, targets, unit=None, color=None, decimal
     if kind == "timeseries":
         defaults["custom"] = {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 12, "showPoints": "never",
                               "spanNulls": True}
+    if kind in ("timeseries", "state-timeline"):
+        defaults["displayName"] = "${__field.labels.series}"
+    if kind == "stat":
+        defaults["noValue"] = "0"
     p = {"id": nid(), "type": kind, "title": title, "description": desc, "datasource": DS,
          "gridPos": {"x": x, "y": y, "w": w, "h": h}, "targets": targets,
          "fieldConfig": {"defaults": defaults, "overrides": overrides or []}, "options": options or {}}
@@ -64,6 +68,12 @@ def panel(kind, title, desc, x, y, w, h, targets, unit=None, color=None, decimal
 def row(title, y):
     return {"id": nid(), "type": "row", "title": title, "collapsed": False, "gridPos": {"x": 0, "y": y, "w": 24, "h": 1},
             "panels": []}
+
+
+def by(label):
+    """Keep only time/value + one label named `series` (clean legend names)."""
+    return (f'|> map(fn: (r) => ({{_time: r._time, _value: r._value, series: r.{label}}})) '
+            f'|> group(columns: ["series"])')
 
 
 def total(meas, field):
@@ -96,17 +106,17 @@ def build():
                    [tgt(f'''{B} |> filter(fn: (r) => r._measurement == "integrity" and r._field == "count" and r.kind == "metrics") {SITE}
   |> group(columns: ["result"]) |> sum() |> pivot(rowKey: [], columnKey: ["result"], valueColumn: "_value")
   |> map(fn: (r) => ({{_time: now(), _value: float(v: if exists r.verified then r.verified else 0) /
-       float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0) + 1) * 1.0}}))''')],
+       float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0))}}))''')],
                    "percentunit", None, 1, thresholds=[{"color": COL["bad"], "value": None},
                                                        {"color": COL["att"], "value": 0.9},
                                                        {"color": COL["ok"], "value": 0.98}]))
     y += 4
     P.append(panel("timeseries", "People passing per minute, by billboard", "OTS summed per minute.", 0, y, 12, 8,
                    [tgt(f'{m("audience", "ots")} |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) '
-                        f'|> map(fn: (r) => ({{r with _field: r.site_id}}))')], "none"))
+                        f'{by("site_id")}')], "none"))
     P.append(panel("timeseries", "Impressions per minute, by billboard", "People who looked ≥ 1 s, per minute.",
                    12, y, 12, 8, [tgt(f'{m("audience", "impressions")} |> aggregateWindow(every: 1m, fn: sum, '
-                                      f'createEmpty: false) |> map(fn: (r) => ({{r with _field: r.site_id}}))')], "none"))
+                                      f'createEmpty: false) {by("site_id")}')], "none"))
     y += 8
     # ---------------------------------------------------------------- Ads & Bandit
     P.append(row("Ads & Bandit — which creative works", y)); y += 1
@@ -127,18 +137,20 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
                    options={"showHeader": True}))
     P.append(panel("timeseries", "Bandit belief: chance each creative gets looked at",
                    "Thompson-sampling posterior mean per creative for the current audience context.", 16, y, 8, 8,
-                   [tgt(f'{B} |> filter(fn: (r) => r._measurement == "bandit" and r._field =~ /^p_/) {SITE} '
-                        f'|> aggregateWindow(every: 1m, fn: mean, createEmpty: false) |> group(columns: ["_field"])')],
+                   [tgt(f'import "strings"\n{B} |> filter(fn: (r) => r._measurement == "bandit" and r._field =~ /^p_/) {SITE} '
+                        f'|> map(fn: (r) => ({{r with _field: strings.trimPrefix(v: r._field, prefix: "p_")}})) '
+                        f'|> group(columns: ["_field"]) |> aggregateWindow(every: 1m, fn: mean, createEmpty: false) '
+                        f'{by("_field")}')],
                    "percentunit", None, 0))
     y += 8
     # ---------------------------------------------------------------- Vehicles
     P.append(row("Vehicles — driver exposure (traffic camera)", y)); y += 1
     P.append(panel("timeseries", "Vehicles per minute", "Distinct vehicle tracks per minute (DP count).", 0, y, 8, 7,
-                   [tgt(f'{m("vehicles", "vehicle_count")} |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)')],
+                   [tgt(f'{m("vehicles", "vehicle_count")} |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) {by("site_id")}')],
                    "none", COL["veh"]))
     P.append(panel("timeseries", "Average vehicle speed", "Homography-based ground speed of tracked vehicles.",
                    8, y, 8, 7, [tgt(f'{m("vehicles", "avg_speed_kmh")} |> filter(fn: (r) => r._value > 0) '
-                                    f'|> aggregateWindow(every: 1m, fn: mean, createEmpty: false)')], "velocitykmh",
+                                    f'|> aggregateWindow(every: 1m, fn: mean, createEmpty: false) {by("site_id")}')], "velocitykmh",
                    COL["veh"], 0))
     P.append(panel("stat", "Driver exposure time", "Total seconds drivers could read the billboard "
                    "(visibility distance ÷ speed, summed over vehicles).", 16, y, 8, 7,
@@ -157,8 +169,9 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
     P.append(panel("stat", "Privacy budget ε (active)", "Laplace mechanism ε applied to every published count. "
                    "Smaller = more private, noisier. 'inf' = no noise.", 8, y, 4, 5,
                    [tgt(f'{B} |> filter(fn: (r) => r._measurement == "privacy" and r._field == "epsilon_label") '
-                        f'|> group() |> last()')], None, COL["neutral"],
-                   options={"textMode": "value", "colorMode": "background", "graphMode": "none"}))
+                        f'|> group() |> last() |> keep(columns: ["_value"])')], None, COL["neutral"],
+                   options={"textMode": "value", "colorMode": "background", "graphMode": "none",
+                            "reduceOptions": {"calcs": ["lastNotNull"], "fields": "/.*/", "values": False}}))
     P.append(panel("stat", "Node → dashboard latency (p95)", "95th percentile time from node timestamp to fog "
                    "write.", 12, y, 4, 5,
                    [tgt(f'{B} |> filter(fn: (r) => r._measurement == "integrity" and r._field == "e2e_latency_ms") '
@@ -187,7 +200,7 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
     P.append(panel("state-timeline", "Node state (awake / asleep)", "Duty cycling driven by the Tier-0 PIR sensor.",
                    14, y, 10, 6,
                    [tgt(f'{m("node_status", "state_code")} |> aggregateWindow(every: 10s, fn: last, createEmpty: false) '
-                        f'|> map(fn: (r) => ({{r with _field: r.site_id}}))')],
+                        f'{by("site_id")}')],
                    mappings=[{"type": "value", "options": {"1": {"text": "awake", "color": COL["ok"]},
                                                           "0": {"text": "asleep", "color": "#8AB8FF"},
                                                           "-1": {"text": "offline", "color": COL["bad"]}}}]))
@@ -214,16 +227,18 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
                                                   "skipped": {"color": "#8AB8FF"}}}]}]}]))
     y += 7
     P.append(panel("timeseries", "Detector FPS per node", "Frames processed per second (CPU-only inference).",
-                   0, y, 8, 6, [tgt(f'{m("node_status", "fps")} |> map(fn: (r) => ({{r with _field: r.site_id}}))')],
+                   0, y, 8, 6, [tgt(f'{m("node_status", "fps")} {by("site_id")}')],
                    "none", None, 1))
     P.append(panel("state-timeline", "Model version per site", "Which detector build each node is running "
                    "(changes after an OTA update).", 8, y, 8, 6,
                    [tgt(f'{m("node_status", "model_version")} |> aggregateWindow(every: 10s, fn: last, createEmpty: false) '
-                        f'|> map(fn: (r) => ({{r with _field: r.site_id}}))')]))
+                        f'{by("site_id")}')]))
     P.append(panel("timeseries", "Tier-0 sensor: motion & light", "PIR motion (0/1) and LDR light level from the "
                    "ESP32 (or its simulator).", 16, y, 8, 6,
-                   [tgt(f'{m("sensor", "motion", "light")} |> aggregateWindow(every: 10s, fn: max, createEmpty: false)')],
-                   overrides=[{"matcher": {"id": "byName", "options": "light"},
+                   [tgt(f'{m("sensor", "motion", "light")} |> aggregateWindow(every: 10s, fn: max, createEmpty: false) '
+                        f'|> map(fn: (r) => ({{_time: r._time, _value: r._value, series: r.site_id + " " + r._field}})) '
+                        f'|> group(columns: ["series"])')],
+                   overrides=[{"matcher": {"id": "byRegexp", "options": ".*light"},
                                "properties": [{"id": "custom.axisPlacement", "value": "right"}]}]))
     y += 6
     # ---------------------------------------------------------------- Federated & Forecast
@@ -249,6 +264,12 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
                         f'|> sort(columns: ["forecast"], desc: true) |> limit(n: 12)')], "none", COL["ots"],
                    options={"xField": "label", "orientation": "horizontal", "showValue": "auto"}))
     y += 9
+    for p in P:
+        if p["title"].startswith("Billboard nodes"):
+            p["transformations"] = [{"id": "organize", "options": {
+                "indexByName": {"site_id": 0, "state": 1, "fps": 2, "cpu_pct": 3, "rss_mb": 4, "model_version": 5,
+                                "backlog": 6, "energy_saved_pct": 7},
+                "renameByName": {"site_id": "billboard", "backlog": "unsent records"}}}]
     return {
         "uid": "edgesight", "title": "EdgeSight — Edge AI Billboard Analytics", "tags": ["edgesight"],
         "timezone": "browser", "schemaVersion": 38, "version": 1, "refresh": "5s", "editable": True,
