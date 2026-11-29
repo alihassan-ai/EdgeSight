@@ -48,7 +48,8 @@ def main():
         stats_dir = ROOT / "data" / "bench"
         stats_dir.mkdir(parents=True, exist_ok=True)
         cmd = ["docker", "run", "--rm", "--name", name, "--cpus=1.5", "--memory=2g", "--network", "edgesight_default",
-               "-e", "MQTT_HOST=mosquitto", "-e", f"MQTT_PASS_{SITE.upper()}=" + __import__("os").environ.get(
+               "-e", "MQTT_HOST=mosquitto", "-e", "MQTT_TLS=1",
+               "-v", f"{ROOT / 'certs' / 'ca.crt'}:/app/certs/ca.crt:ro", "-e", f"MQTT_PASS_{SITE.upper()}=" + __import__("os").environ.get(
                    f"MQTT_PASS_{SITE.upper()}", ""),
                "-v", f"{ROOT / 'data' / 'videos'}:/app/data/videos:ro",
                "-v", f"{ROOT / 'keys' / 'nodes' / (SITE + '.key')}:/app/keys/nodes/{SITE}.key:ro",

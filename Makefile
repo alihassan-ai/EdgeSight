@@ -8,10 +8,13 @@ COMPOSE ?= docker compose
 
 provision:
 	@$(PY) -m scripts.provision
+	@[ -f certs/server.crt ] || bash scripts/gen_certs.sh
+	@$(PY) -m scripts.gen_mqtt_auth
 
 up: provision
 	@mkdir -p logs data/ota models/forecaster
 	$(COMPOSE) up -d --build
+	@docker kill -s HUP edgesight-mosquitto >/dev/null 2>&1 || true   # reload passwd/acl
 	@echo "waiting for InfluxDB..."; for i in $$(seq 1 60); do \
 	  [ "$$(docker inspect -f '{{.State.Health.Status}}' edgesight-influxdb 2>/dev/null)" = healthy ] && break; sleep 1; done
 

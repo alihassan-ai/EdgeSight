@@ -20,7 +20,7 @@ from pathlib import Path
 from common.config import ROOT, load_config
 from tier1_node.signer import load_or_create_key, pubkey_hex
 
-SERVICES = ["fog", "admin", "sensor", "cloud", "loadgen"]
+SERVICES = ["fog", "admin"]
 
 
 def ensure_env(sites: list[str]) -> list[str]:
@@ -36,8 +36,10 @@ def ensure_env(sites: list[str]) -> list[str]:
         "INFLUX_PASSWORD": secrets.token_urlsafe(18),
         "GF_ADMIN_PASSWORD": secrets.token_urlsafe(12),
     }
-    for ident in sites + SERVICES:
+    for ident in sites + [f"{s}_tier0" for s in sites] + SERVICES:
         want[f"MQTT_PASS_{ident.upper()}"] = secrets.token_urlsafe(18)
+    if "MQTT_TLS" not in existing:
+        want["MQTT_TLS"] = "1"
     added = [k for k in want if k not in existing]
     if added:
         with open(env, "a") as f:
@@ -65,8 +67,12 @@ def main():
     reg_path.write_text(json.dumps(reg, indent=2, sort_keys=True))
     ota = load_or_create_key(keys / "ota" / "ota_signing.key")
     (keys / "nodes" / "ota_signing.pub").write_text(pubkey_hex(ota))
-    added = ensure_env(sorted(set(a.sites) | set(cfg["sites"])))
+    added = ensure_env(sorted(set(a.sites) | set(cfg["sites"]) | set(reg)))
     print(f"registry: {sorted(reg)}; new .env entries: {len(added)}")
+    if added and (ROOT / "secrets" / "mosquitto" / "passwd").exists():
+        import subprocess
+        import sys
+        subprocess.run([sys.executable, "-m", "scripts.gen_mqtt_auth"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

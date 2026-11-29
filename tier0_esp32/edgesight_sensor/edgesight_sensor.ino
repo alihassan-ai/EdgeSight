@@ -10,10 +10,13 @@
  * the PIR interrupt (GPIO 27, ext0) so the MCU tier is also duty-cycled.
  *
  * Wokwi: open diagram.json at https://wokwi.com (ESP32 project), add library "PubSubClient".
- * Broker: with the Wokwi IoT Gateway running on the laptop use MQTT_HOST "host.wokwi.internal";
- * set MQTT_USER/MQTT_PASS to the sensor credentials from .env (MQTT_PASS_SENSOR).
+ * Broker: with the Wokwi IoT Gateway running on the laptop use MQTT_HOST "host.wokwi.internal" (in the
+ * broker certificate's SAN). Security: TLS 1.2 to port 8883, broker verified against the EdgeSight CA
+ * (paste certs/ca.crt into CA_CERT), per-device credentials <site>_tier0 / MQTT_PASS_<SITE>_TIER0 from .env.
+ * The broker ACL lets this identity publish ONLY to edgesight/<site>/tier0.
  */
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <time.h>
 #include "esp_sleep.h"
@@ -22,9 +25,15 @@
 const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASS = "";
 const char* MQTT_HOST = "host.wokwi.internal";
-const uint16_t MQTT_PORT = 1883;
-const char* MQTT_USER = "sensor";
-const char* MQTT_PASS = "CHANGE_ME";          // from .env MQTT_PASS_SENSOR — never commit real value
+const uint16_t MQTT_PORT = 8883;                // TLS only (plaintext 1883 is disabled on the broker)
+const char* MQTT_USER = "site_a_tier0";
+const char* MQTT_PASS = "CHANGE_ME";          // from .env MQTT_PASS_SITE_A_TIER0 — never commit the real value
+// Paste the contents of certs/ca.crt (public CA certificate, not secret):
+const char* CA_CERT = R"EOF(
+-----BEGIN CERTIFICATE-----
+PASTE certs/ca.crt HERE
+-----END CERTIFICATE-----
+)EOF";
 const char* SITE_ID   = "site_a";
 const uint32_t PUBLISH_MS = 2000;
 
@@ -32,7 +41,7 @@ const int PIR_PIN = 27;   // HC-SR501 OUT
 const int LDR_PIN = 34;   // photoresistor module AO (ADC1)
 const int LED_PIN = 2;    // on-board LED mirrors motion
 
-WiFiClient net;
+WiFiClientSecure net;
 PubSubClient mqtt(net);
 char topic[64];
 bool lastMotion = false;
@@ -80,6 +89,7 @@ void setup() {
   analogReadResolution(12);
   snprintf(topic, sizeof(topic), "edgesight/%s/tier0", SITE_ID);
   connectWiFi();
+  net.setCACert(CA_CERT);
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   connectMQTT();
 }

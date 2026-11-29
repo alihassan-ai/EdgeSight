@@ -8,8 +8,8 @@
 
 Run on Wokwi: new ESP32 project → paste the sketch, `diagram.json`, `libraries.txt` → start the
 [Wokwi IoT Gateway](https://docs.wokwi.com/guides/esp32-wifi#the-private-gateway) on the laptop so
-`host.wokwi.internal` reaches the local Mosquitto → set `MQTT_PASS` to `MQTT_PASS_SENSOR` from `.env`
-(Phase C enables auth) → click the PIR to trigger motion, drag the LDR slider to change light.
+`host.wokwi.internal` reaches the local Mosquitto (TLS 8883) → paste `certs/ca.crt` into `CA_CERT` and set
+`MQTT_PASS` to `MQTT_PASS_SITE_A_TIER0` from `.env` → click the PIR to trigger motion, drag the LDR slider.
 
 Stub: `python -m tier0_esp32.sim_sensor --site site_a --pattern demo|sparse|always|never`.
 

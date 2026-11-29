@@ -43,7 +43,7 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
     cfg = load_config()
-    c = make_client(f"{a.site}-tier0", identity="sensor", cfg=cfg)
+    c = make_client(f"{a.site}-tier0", identity=f"{a.site}_tier0", cfg=cfg)
     connect(c, cfg)
     c.loop_start()
     rng = random.Random(a.seed)

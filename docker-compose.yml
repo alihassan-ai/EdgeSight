@@ -5,19 +5,27 @@ x-fog-env: &fog-env
   MQTT_HOST: mosquitto
   INFLUX_URL: http://influxdb:8086
   INFLUX_TOKEN: ${INFLUX_TOKEN:?run scripts/provision.py}
-  MQTT_PASS_FOG: ${MQTT_PASS_FOG:-}
-  MQTT_PASS_CLOUD: ${MQTT_PASS_CLOUD:-}
-  MQTT_TLS: ${MQTT_TLS:-0}
+  MQTT_PASS_FOG: ${MQTT_PASS_FOG:?run scripts/provision.py}
+  MQTT_TLS: ${MQTT_TLS:-1}
 
 services:
   mosquitto:
     image: eclipse-mosquitto:2.0.20
     container_name: edgesight-mosquitto
-    ports: ["127.0.0.1:1883:1883"]
+    ports: ["127.0.0.1:8883:8883"]   # TLS only; plaintext 1883 is not exposed
     volumes:
       - ./tier2_fog/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./secrets/mosquitto:/mosquitto/secrets:ro
+      - ./certs/ca.crt:/mosquitto/certs/ca.crt:ro
+      - ./certs/server.crt:/mosquitto/certs/server.crt:ro
+      - ./certs/server.mosquitto.key:/mosquitto/certs/server.mosquitto.key:ro
       - es_mosquitto_data:/mosquitto/data
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]   # broker drops root -> uid 1883 itself
+    read_only: true
+    tmpfs: [/tmp]
     deploy: {resources: {limits: {cpus: "0.5", memory: 128M}}}
 
   influxdb:
@@ -68,11 +76,16 @@ services:
       DP_EPSILON: ${DP_EPSILON:-1.0}
     volumes:
       - ./keys/registry.json:/app/keys/registry.json:ro
+      - ./certs/ca.crt:/app/certs/ca.crt:ro
       - es_fog_state:/app/data/fog
     depends_on:
       mosquitto: {condition: service_started}
       influxdb: {condition: service_healthy}
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
     deploy: {resources: {limits: {cpus: "1.0", memory: 256M}}}
 
   fog_ota:
@@ -83,6 +96,10 @@ services:
     volumes: ["./data/ota:/app/data/ota:ro"]
     depends_on: [fog_ingest]
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
     deploy: {resources: {limits: {cpus: "0.5", memory: 128M}}}
 
   cloud_qr:
@@ -93,6 +110,10 @@ services:
     ports: ["0.0.0.0:8000:8000"]   # LAN-exposed on purpose: phones scan the billboard QR
     depends_on: [fog_ingest]
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
     deploy: {resources: {limits: {cpus: "0.5", memory: 128M}}}
 
   cloud_pricing:
@@ -103,6 +124,10 @@ services:
     volumes: ["./models/forecaster:/app/models/forecaster:ro"]
     depends_on: [fog_ingest]
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
     deploy: {resources: {limits: {cpus: "0.5", memory: 256M}}}
 
   fl_server:
