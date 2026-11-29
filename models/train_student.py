@@ -48,7 +48,7 @@ class FaceCropDataset(Dataset):
         img = np.transpose(img, (2, 0, 1))  # HWC -> CHW
 
         return {
-            "image": torch.from_numpy(img),
+            "image": torch.tensor(img, dtype=torch.float32),
             "ground_truth": torch.tensor(sample["ground_truth"], dtype=torch.float32),
             "teacher_soft": torch.tensor(sample["teacher_soft"], dtype=torch.float32)
         }

@@ -83,10 +83,14 @@ def eval_onnx_model(onnx_path, model_name, val_loader):
         teacher = batch["teacher_soft"].numpy()
 
         start = time.time()
-        outputs = session.run(None, {"input": images})
+        # Run inference one sample at a time for ONNX
+        batch_outputs = []
+        for i in range(len(images)):
+            outputs = session.run(None, {"input": images[i:i+1]})
+            batch_outputs.append(outputs[0][0])
         latencies.append((time.time() - start) * 1000 / len(images))
 
-        logits = outputs[0].squeeze()
+        logits = np.array(batch_outputs).squeeze()
         preds = (1.0 / (1.0 + np.exp(-logits)) > 0.5).astype(float)
         teacher_preds = (teacher > 0.5).astype(float)
 
@@ -167,10 +171,12 @@ def evaluate_all():
 
         print("\nEvaluation Results:")
         for r in results:
-            print(f"{r['model']:25s} Acc(GT)={r['accuracy_vs_gt']*100 if isinstance(r['accuracy_vs_gt'], float) else r['accuracy_vs_gt']:.1f}% "
-                  f"Acc(T)={r['accuracy_vs_teacher']*100 if isinstance(r['accuracy_vs_teacher'], float) else r['accuracy_vs_teacher']:.1f}% "
-                  f"Params={r['params']} Size={r['size_mb']:.2f if isinstance(r['size_mb'], float) else r['size_mb']}MB "
-                  f"Latency={r['latency_ms']:.2f if isinstance(r['latency_ms'], float) else r['latency_ms']}ms")
+            acc_gt = f"{r['accuracy_vs_gt']*100:.1f}" if isinstance(r['accuracy_vs_gt'], float) else str(r['accuracy_vs_gt'])
+            acc_t = f"{r['accuracy_vs_teacher']*100:.1f}" if isinstance(r['accuracy_vs_teacher'], float) else str(r['accuracy_vs_teacher'])
+            size = f"{r['size_mb']:.2f}" if isinstance(r['size_mb'], float) else str(r['size_mb'])
+            lat = f"{r['latency_ms']:.2f}" if isinstance(r['latency_ms'], float) else str(r['latency_ms'])
+            print(f"{r['model']:25s} Acc(GT)={acc_gt}% Acc(T)={acc_t}% "
+                  f"Params={r['params']} Size={size}MB Latency={lat}ms")
 
         print("\nSaved to results/student_eval.csv")
 

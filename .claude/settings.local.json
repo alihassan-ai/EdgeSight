@@ -15,7 +15,9 @@
       "Bash(python3:*)",
       "Bash(docker-compose up:*)",
       "Bash(pip3 list:*)",
-      "Bash(pip3 install:*)"
+      "Bash(pip3 install:*)",
+      "Bash(tee:*)",
+      "Bash(pip3 uninstall:*)"
     ],
     "deny": [],
     "ask": []
