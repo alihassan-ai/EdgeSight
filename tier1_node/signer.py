@@ -1,94 +1,90 @@
-"""Ed25519 signing with hash-chain for proof-of-attention."""
+"""Proof-of-attention log: Ed25519-signed SHA-256 hash chain + store-and-forward outbox (SQLite).
+
+Record body = metrics + {site_id, seq, ts, prev_hash}.
+hash      = SHA256(canonical_json(body))        (body contains prev_hash -> chain)
+signature = Ed25519_sign(hash)                    (key never leaves the node)
+Every record is stored locally first (published=0) and only marked published after the broker
+acknowledges it (QoS 1 PUBACK) -> no data loss during network outages.
+"""
+from __future__ import annotations
+
 import json
-import hashlib
+import os
 import sqlite3
+import threading
 from pathlib import Path
-from nacl.signing import SigningKey
+
 from nacl.encoding import HexEncoder
+from nacl.signing import SigningKey
+
+from common.chain import GENESIS, canonical, record_hash  # noqa: F401
+
+def load_or_create_key(path: str | Path) -> SigningKey:
+    path = Path(path)
+    if path.exists():
+        return SigningKey(path.read_bytes())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = SigningKey.generate()
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(key.encode())
+    return key
+
+
+def pubkey_hex(key: SigningKey) -> str:
+    return key.verify_key.encode(encoder=HexEncoder).decode()
+
 
 class MetricsSigner:
-    def __init__(self, key_path, db_path):
-        self.key_path = Path(key_path)
-        self.key_path.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, key_path, db_path, site_id: str):
+        self.site_id = site_id
+        self.key = load_or_create_key(key_path)
+        self.pubkey = pubkey_hex(self.key)
         self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        with self._conn() as c:
+            c.execute("""CREATE TABLE IF NOT EXISTS chain (
+                seq INTEGER PRIMARY KEY, ts REAL, prev_hash TEXT, record_hash TEXT,
+                signature TEXT, body TEXT, published INTEGER DEFAULT 0)""")
+        self.last_seq, self.last_hash = self._tail()
 
-        # Load or generate key
-        if self.key_path.exists():
-            with open(self.key_path, 'rb') as f:
-                self.signing_key = SigningKey(f.read())
-        else:
-            self.signing_key = SigningKey.generate()
-            with open(self.key_path, 'wb') as f:
-                f.write(self.signing_key.encode())
-            print(f"Generated new signing key: {self.key_path}")
+    def _conn(self):
+        return sqlite3.connect(self.db_path, timeout=10)
 
-        self.verify_key = self.signing_key.verify_key
+    def _tail(self):
+        with self._conn() as c:
+            row = c.execute("SELECT seq, record_hash FROM chain ORDER BY seq DESC LIMIT 1").fetchone()
+        return (row[0], row[1]) if row else (0, GENESIS)
 
-        # Init chain DB
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("""CREATE TABLE IF NOT EXISTS chain (
-            seq INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT,
-            prev_hash TEXT,
-            record_hash TEXT,
-            signature TEXT,
-            record_json TEXT,
-            published INTEGER DEFAULT 0
-        )""")
-        conn.commit()
-        conn.close()
+    def sign_record(self, metrics: dict) -> dict:
+        """Append metrics to the chain; returns the full signed message."""
+        with self._lock:
+            body = dict(metrics)
+            body.update(site_id=self.site_id, seq=self.last_seq + 1, prev_hash=self.last_hash)
+            h = record_hash(body)
+            sig = self.key.sign(h.encode(), encoder=HexEncoder).signature.decode()
+            with self._conn() as c:
+                c.execute("INSERT INTO chain (seq, ts, prev_hash, record_hash, signature, body) VALUES (?,?,?,?,?,?)",
+                          (body["seq"], body["ts"], body["prev_hash"], h, sig, canonical(body)))
+            self.last_seq, self.last_hash = body["seq"], h
+            return {**body, "hash": h, "signature": sig}
 
-        self.last_hash = self._get_last_hash()
+    def unpublished(self, limit: int = 100) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT body, record_hash, signature FROM chain WHERE published=0 "
+                             "ORDER BY seq LIMIT ?", (limit,)).fetchall()
+        return [{**json.loads(b), "hash": h, "signature": s} for b, h, s in rows]
 
-    def _get_last_hash(self):
-        """Get hash of last record in chain."""
-        conn = sqlite3.connect(self.db_path)
-        cur = conn.execute("SELECT record_hash FROM chain ORDER BY seq DESC LIMIT 1")
-        row = cur.fetchone()
-        conn.close()
-        return row[0] if row else "0" * 64  # genesis
+    def mark_published(self, seq: int) -> None:
+        with self._conn() as c:
+            c.execute("UPDATE chain SET published=1 WHERE seq=?", (seq,))
 
-    def sign_record(self, metrics):
-        """Sign metrics record with hash chain."""
-        # Canonical JSON
-        canonical = json.dumps(metrics, sort_keys=True, separators=(',', ':'))
+    def backlog(self) -> int:
+        with self._conn() as c:
+            return c.execute("SELECT COUNT(*) FROM chain WHERE published=0").fetchone()[0]
 
-        # Hash = SHA256(prev_hash || canonical_json)
-        chain_input = self.last_hash + canonical
-        record_hash = hashlib.sha256(chain_input.encode()).hexdigest()
-
-        # Sign hash
-        signature = self.signing_key.sign(record_hash.encode(), encoder=HexEncoder).signature.decode()
-
-        # Store in chain
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("""INSERT INTO chain (timestamp, prev_hash, record_hash, signature, record_json)
-                       VALUES (?, ?, ?, ?, ?)""",
-                    (metrics['timestamp'], self.last_hash, record_hash, signature, canonical))
-        conn.commit()
-        conn.close()
-
-        self.last_hash = record_hash
-
-        return {
-            "prev_hash": self.last_hash[:16] + "...",  # abbreviated for display
-            "hash": record_hash,
-            "signature": signature,
-            "pubkey": self.verify_key.encode(encoder=HexEncoder).decode()
-        }
-
-    def get_unpublished(self):
-        """Get records that haven't been published (store-and-forward)."""
-        conn = sqlite3.connect(self.db_path)
-        cur = conn.execute("""SELECT seq, timestamp, prev_hash, record_hash, signature, record_json
-                             FROM chain WHERE published = 0 ORDER BY seq""")
-        rows = cur.fetchall()
-        conn.close()
-        return rows
-
-    def mark_published(self, seq):
-        """Mark record as published."""
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("UPDATE chain SET published = 1 WHERE seq = ?", (seq,))
-        conn.commit()
-        conn.close()
+    def all_records(self) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT body, record_hash, signature FROM chain ORDER BY seq").fetchall()
+        return [{**json.loads(b), "hash": h, "signature": s} for b, h, s in rows]

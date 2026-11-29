@@ -11,3 +11,12 @@ reuse/
 tier1_node/keys/
 logs/
 face_crops/
+keys/
+data/
+certs/
+*.key
+*.pem
+models/yolov8n.pt
+models/onnx/_pre_*
+results/.cache/
+.coverage

@@ -1,73 +1,55 @@
-#!/usr/bin/env python3
-"""Billboard display rotating ad creatives."""
-import cv2
-import yaml
-import sqlite3
-import time
+"""Billboard rendering: creative + per-(site, creative) QR code; dimmed when the node sleeps."""
+from __future__ import annotations
+
+import os
 from pathlib import Path
-from datetime import datetime
 
-class BillboardDisplay:
-    def __init__(self, config_path="config.yaml"):
-        with open(config_path) as f:
-            cfg = yaml.safe_load(f)
-        self.duration = cfg["tier1"]["display"]["creative_duration_s"]
-        self.fullscreen = cfg["tier1"]["display"]["fullscreen"]
-        self.db_path = Path(cfg["tier1"]["metrics"]["db_path"])
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+import cv2
+import numpy as np
 
-        self.creative_ids = ["coffee", "phone", "sneaker", "food"]
-        self.creatives = {cid: cv2.imread(f"assets/ads/{cid}.png") for cid in self.creative_ids}
-        self.current_idx = 0
-        self.last_change = time.time()
+from common.net import lan_ip
 
-        self._init_db()
-        cv2.namedWindow("EdgeSight Billboard", cv2.WINDOW_NORMAL)
-        if self.fullscreen:
-            cv2.setWindowProperty("EdgeSight Billboard", cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
 
-    def _init_db(self):
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("""CREATE TABLE IF NOT EXISTS creative_log (
-            timestamp TEXT, creative_id TEXT
-        )""")
-        conn.commit()
-        conn.close()
+def qr_base_url(cfg: dict) -> str:
+    base = os.environ.get("QR_BASE_URL") or cfg["cloud"]["qr"]["public_base_url"]
+    if base == "auto":
+        base = f"http://{lan_ip()}:{cfg['cloud']['qr']['port']}"
+    return base.rstrip("/")
 
-    def _log_change(self, creative_id):
-        ts = datetime.now().isoformat()
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("INSERT INTO creative_log VALUES (?, ?)", (ts, creative_id))
-        conn.commit()
-        conn.close()
-        print(f"{ts} → {creative_id}")
 
-    def set_creative(self, creative_id):
-        """Hook for bandit."""
-        if creative_id in self.creative_ids:
-            self.current_idx = self.creative_ids.index(creative_id)
-            self.last_change = time.time()
-            self._log_change(creative_id)
+def qr_url(base: str, site_id: str, creative: str) -> str:
+    return f"{base}/q/{site_id}/{creative}"
 
-    def run(self):
-        # Log initial
-        self._log_change(self.creative_ids[self.current_idx])
 
-        while True:
-            now = time.time()
-            if now - self.last_change >= self.duration:
-                self.current_idx = (self.current_idx + 1) % len(self.creative_ids)
-                cid = self.creative_ids[self.current_idx]
-                self._log_change(cid)
-                self.last_change = now
+def make_qr(url: str, size: int = 180) -> np.ndarray:
+    import qrcode
+    img = qrcode.make(url, box_size=4, border=2).convert("RGB")
+    arr = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
+    return cv2.resize(arr, (size, size), interpolation=cv2.INTER_NEAREST)
 
-            cv2.imshow("EdgeSight Billboard", self.creatives[self.creative_ids[self.current_idx]])
-            key = cv2.waitKey(100)
-            if key == 27:  # Esc
-                break
 
-        cv2.destroyAllWindows()
+class BillboardRenderer:
+    def __init__(self, site_id: str, creatives: list[str], cfg: dict, asset_dir="assets/ads", with_qr=True):
+        self.site_id = site_id
+        self.base = qr_base_url(cfg)
+        self.frames: dict[str, np.ndarray] = {}
+        for c in creatives:
+            img = cv2.imread(str(Path(asset_dir) / f"{c}.png"))
+            if img is None:
+                img = np.full((720, 1280, 3), 40, np.uint8)
+                cv2.putText(img, c.upper(), (80, 380), cv2.FONT_HERSHEY_SIMPLEX, 4, (255, 255, 255), 8)
+            if with_qr:
+                q = make_qr(qr_url(self.base, site_id, c))
+                h, w = img.shape[:2]
+                s = q.shape[0]
+                img[h - s - 20:h - 20, w - s - 20:w - 20] = q
+                cv2.putText(img, "Scan me", (w - s - 20, h - s - 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                            (255, 255, 255), 2)
+            self.frames[c] = img
 
-if __name__ == "__main__":
-    disp = BillboardDisplay()
-    disp.run()
+    def render(self, creative: str, sleeping: bool = False) -> np.ndarray:
+        img = self.frames[creative]
+        if sleeping:
+            img = (img * 0.15).astype(np.uint8)
+            cv2.putText(img, "power save (no motion)", (40, 60), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (180, 180, 180), 2)
+        return img

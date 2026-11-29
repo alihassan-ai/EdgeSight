@@ -1,11 +1,14 @@
-FROM python:3.11-slim
-
+# Fog + cloud services image (ingest, OTA registry, Flower server, QR service, pricing job).
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir pyyaml paho-mqtt influxdb-client
-
+COPY requirements-fog.txt .
+RUN pip install --no-cache-dir -r requirements-fog.txt \
+ && useradd --uid 10001 --create-home edgesight \
+ && mkdir -p /app/data/fog /app/data/ota /app/keys && chown -R edgesight /app/data
 COPY config.yaml .
+COPY common/ common/
 COPY tier2_fog/ tier2_fog/
-
+COPY tier3_cloud/ tier3_cloud/
+USER edgesight
 CMD ["python", "-m", "tier2_fog.subscriber"]

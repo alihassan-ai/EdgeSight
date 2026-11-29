@@ -1,0 +1,5 @@
+# Only needed to re-export ONNX detectors from YOLOv8n weights (models/export_detectors.py).
+ultralytics==8.4.220
+torch==2.2.2
+torchvision==0.17.2
+onnxslim==0.1.99

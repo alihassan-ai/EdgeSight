@@ -1,7 +1,7 @@
 apiVersion: 1
-
 datasources:
   - name: InfluxDB
+    uid: influxdb
     type: influxdb
     access: proxy
     url: http://influxdb:8086
@@ -9,8 +9,7 @@ datasources:
       version: Flux
       organization: edgesight
       defaultBucket: billboard_metrics
-      tlsSkipVerify: true
     secureJsonData:
-      token: edgesight-token
+      token: $INFLUX_TOKEN
     isDefault: true
     editable: false

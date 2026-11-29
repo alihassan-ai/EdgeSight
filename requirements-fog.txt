@@ -1,0 +1,10 @@
+# Fog / cloud containers (no CV stack).
+numpy==2.5.5
+PyYAML==6.0.4
+paho-mqtt==2.2.0
+influxdb-client==1.50.0
+PyNaCl==1.6.2
+jsonschema==4.26.0
+fastapi==0.165.0
+uvicorn==0.55.0
+flwr==1.23.0

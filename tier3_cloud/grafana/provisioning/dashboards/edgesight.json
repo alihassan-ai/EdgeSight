@@ -1,29 +1,1555 @@
 {
-  "annotations": {"list": []},
-  "editable": true,
-  "fiscalYearStartMonth": 0,
-  "graphTooltip": 1,
-  "id": null,
-  "links": [],
-  "panels": [
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "mappings": [], "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]}}}, "gridPos": {"h": 4, "w": 4, "x": 0, "y": 0}, "id": 1, "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"ots\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: sum)", "refId": "A"}], "title": "OTS", "type": "stat"},
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "mappings": [], "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]}}}, "gridPos": {"h": 4, "w": 4, "x": 4, "y": 0}, "id": 2, "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"impressions\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: sum)", "refId": "A"}], "title": "Impressions", "type": "stat"},
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "mappings": [], "max": 1, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "yellow", "value": 0.3}, {"color": "green", "value": 0.6}]}, "unit": "percentunit"}}, "gridPos": {"h": 4, "w": 4, "x": 8, "y": 0}, "id": 3, "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"attention_rate\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: mean)", "refId": "A"}], "title": "Attention Rate", "type": "stat"},
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "mappings": [], "thresholds": {"mode": "absolute", "steps": [{"color": "purple", "value": null}]}, "unit": "s"}}, "gridPos": {"h": 4, "w": 4, "x": 12, "y": 0}, "id": 4, "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"avg_dwell_s\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: mean)", "refId": "A"}], "title": "Avg Dwell", "type": "stat"},
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "mappings": [], "thresholds": {"mode": "absolute", "steps": [{"color": "orange", "value": null}]}}}, "gridPos": {"h": 4, "w": 4, "x": 16, "y": 0}, "id": 7, "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"vehicle_count\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: sum)", "refId": "A"}], "title": "Vehicles", "type": "stat"},
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "mappings": [], "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": null}]}, "unit": "velocitykmh"}}, "gridPos": {"h": 4, "w": 4, "x": 20, "y": 0}, "id": 8, "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"avg_speed_kmh\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: mean)", "refId": "A"}], "title": "Avg Speed", "type": "stat"},
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto", "barAlignment": 0, "drawStyle": "line", "fillOpacity": 20, "gradientMode": "none", "lineInterpolation": "smooth", "lineWidth": 2, "pointSize": 5, "scaleDistribution": {"type": "linear"}, "showPoints": "auto", "spanNulls": false}, "mappings": [], "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]}}}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4}, "id": 5, "options": {"legend": {"calcs": [], "displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single", "sort": "none"}}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"ots\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: sum)", "refId": "A", "alias": "OTS"}, {"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] == \"impressions\") |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: sum)", "refId": "B", "alias": "Impressions"}], "title": "OTS vs Impressions", "type": "timeseries"},
-    {"datasource": {"type": "influxdb", "uid": "influxdb"}, "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto", "fillOpacity": 80, "gradientMode": "none", "lineWidth": 1, "scaleDistribution": {"type": "linear"}}, "mappings": [], "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]}}}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4}, "id": 6, "options": {"barRadius": 0, "barWidth": 0.97, "groupWidth": 0.7, "legend": {"calcs": [], "displayMode": "list", "placement": "bottom"}, "orientation": "auto", "showValue": "auto", "tooltip": {"mode": "single", "sort": "none"}, "xTickLabelRotation": 0, "xTickLabelSpacing": 0}, "targets": [{"query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"billboard_metrics\") |> filter(fn: (r) => r[\"_field\"] =~ /creative_/) |> filter(fn: (r) => r[\"site_id\"] =~ /${site_id}/) |> aggregateWindow(every: v.windowPeriod, fn: sum)", "refId": "A"}], "title": "Impressions by Creative", "type": "barchart"}
-  ],
-  "refresh": "5s",
-  "schemaVersion": 38,
-  "tags": ["edgesight"],
-  "templating": {"list": [{"current": {"selected": false, "text": ".*", "value": ".*"}, "hide": 0, "name": "site_id", "options": [{"selected": true, "text": "All", "value": ".*"}, {"selected": false, "text": "billboard_a", "value": "billboard_a"}, {"selected": false, "text": "billboard_b", "value": "billboard_b"}, {"selected": false, "text": "billboard_c", "value": "billboard_c"}, {"selected": false, "text": "site_traffic", "value": "site_traffic"}], "query": ".*,billboard_a,billboard_b,billboard_c,site_traffic", "skipUrlSync": false, "type": "custom"}]},
-  "time": {"from": "now-15m", "to": "now"},
-  "timepicker": {},
-  "timezone": "browser",
-  "title": "EdgeSight",
-  "uid": "edgesight-main",
-  "version": 1,
-  "weekStart": ""
+ "uid": "edgesight",
+ "title": "EdgeSight \u2014 Edge AI Billboard Analytics",
+ "tags": [
+  "edgesight"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 38,
+ "version": 1,
+ "refresh": "5s",
+ "editable": true,
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "graphTooltip": 1,
+ "templating": {
+  "list": [
+   {
+    "name": "site",
+    "label": "Billboard",
+    "type": "query",
+    "datasource": {
+     "type": "influxdb",
+     "uid": "influxdb"
+    },
+    "multi": true,
+    "includeAll": true,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "allValue": ".*",
+    "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: \"billboard_metrics\", tag: \"site_id\", start: -30d)",
+    "refresh": 2,
+    "sort": 1
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "Live Audience \u2014 people near the billboards",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "People passing by (OTS)",
+   "description": "Distinct people detected near the selected billboards (differentially private count).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"ots\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> sum() |> map(fn: (r) => ({r with _field: \"ots\"}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#5794F2"
+     },
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Impressions (looked \u2265 1 s)",
+   "description": "People who looked at the screen for at least 1 second.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 4,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"impressions\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> sum() |> map(fn: (r) => ({r with _field: \"impressions\"}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#73BF69"
+     },
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Attention rate",
+   "description": "Impressions \u00f7 people passing, over the selected time range.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"ots\" or r._field == \"impressions\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group(columns: [\"_field\"]) |> sum()\n  |> pivot(rowKey: [], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: now(), _value: if r.ots > 0 then float(v: r.impressions) / float(v: r.ots) else 0.0}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#FADE2A"
+     },
+     "unit": "percentunit",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Average look time",
+   "description": "Mean time an impressed viewer spent looking at the screen.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"avg_dwell_s\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> filter(fn: (r) => r._value > 0) |> group() |> mean()",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#B877D9"
+     },
+     "unit": "s",
+     "decimals": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Active billboards",
+   "description": "Nodes that reported a heartbeat in the last 30 s and are awake.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: -30s) |> filter(fn: (r) => r._measurement == \"node_status\" and r._field == \"state_code\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> last() |> filter(fn: (r) => r._value == 1) |> group() |> count()",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#73BF69"
+     },
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Data verified",
+   "description": "Share of received metric records whose Ed25519 signature and hash chain verified at the fog.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 1,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.kind == \"metrics\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/)\n  |> group(columns: [\"result\"]) |> sum() |> pivot(rowKey: [], columnKey: [\"result\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: now(), _value: float(v: if exists r.verified then r.verified else 0) /\n       float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0) + 1) * 1.0}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "percentunit",
+     "decimals": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#F2495C",
+        "value": null
+       },
+       {
+        "color": "#FADE2A",
+        "value": 0.9
+       },
+       {
+        "color": "#73BF69",
+        "value": 0.98
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "People passing per minute, by billboard",
+   "description": "OTS summed per minute.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"ots\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "none",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Impressions per minute, by billboard",
+   "description": "People who looked \u2265 1 s, per minute.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"audience\" and (r._field == \"impressions\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "none",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 10,
+   "type": "row",
+   "title": "Ads & Bandit \u2014 which creative works",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 13,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 11,
+   "type": "barchart",
+   "title": "Impressions by creative",
+   "description": "Impressions attributed to the ad on screen when the viewer crossed the 1 s look threshold.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"creative\" and (r._field == \"impressions\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group(columns: [\"creative\"]) |> sum() |> group()",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#73BF69"
+     },
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "options": {
+    "xField": "creative",
+    "orientation": "horizontal",
+    "showValue": "always"
+   }
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "QR funnel per creative (exposed \u2192 looked \u2192 scanned)",
+   "description": "Exposed = people in front while the creative was shown; looked = impressions; scanned = QR scans from phones.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 14,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "exposed = from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"creative\" and (r._field == \"ots\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group(columns: [\"creative\"]) |> sum() |> map(fn: (r) => ({creative: r.creative, exposed: r._value}))\nlooked = from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"creative\" and (r._field == \"impressions\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group(columns: [\"creative\"]) |> sum() |> map(fn: (r) => ({creative: r.creative, looked: r._value}))\nscans = from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"qr_scans\" and (r._field == \"count\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group(columns: [\"creative\"]) |> sum() |> map(fn: (r) => ({creative: r.creative, scanned: r._value}))\nj1 = join(tables: {a: exposed, b: looked}, on: [\"creative\"], method: \"inner\")\njoin(tables: {a: j1, b: scans}, on: [\"creative\"], method: \"inner\") |> group()",
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"qr_scans\" and (r._field == \"count\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group(columns: [\"creative\"]) |> sum() |> group() |> rename(columns: {_value: \"scans (all)\"})",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true
+   }
+  },
+  {
+   "id": 13,
+   "type": "timeseries",
+   "title": "Bandit belief: chance each creative gets looked at",
+   "description": "Thompson-sampling posterior mean per creative for the current audience context.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 14,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"bandit\" and r._field =~ /^p_/) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: mean, createEmpty: false) |> group(columns: [\"_field\"])",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "percentunit",
+     "decimals": 0,
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 14,
+   "type": "row",
+   "title": "Vehicles \u2014 driver exposure (traffic camera)",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 22,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 15,
+   "type": "timeseries",
+   "title": "Vehicles per minute",
+   "description": "Distinct vehicle tracks per minute (DP count).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 23,
+    "w": 8,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"vehicles\" and (r._field == \"vehicle_count\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#FF9830"
+     },
+     "unit": "none",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 16,
+   "type": "timeseries",
+   "title": "Average vehicle speed",
+   "description": "Homography-based ground speed of tracked vehicles.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 23,
+    "w": 8,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"vehicles\" and (r._field == \"avg_speed_kmh\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> filter(fn: (r) => r._value > 0) |> aggregateWindow(every: 1m, fn: mean, createEmpty: false)",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#FF9830"
+     },
+     "unit": "velocitykmh",
+     "decimals": 0,
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 17,
+   "type": "stat",
+   "title": "Driver exposure time",
+   "description": "Total seconds drivers could read the billboard (visibility distance \u00f7 speed, summed over vehicles).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 23,
+    "w": 8,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"vehicles\" and (r._field == \"driver_exposure_s\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> sum() |> map(fn: (r) => ({r with _field: \"driver_exposure_s\"}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#FF9830"
+     },
+     "unit": "s",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 18,
+   "type": "row",
+   "title": "Integrity & Privacy \u2014 tamper-evident, differentially private",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 19,
+   "type": "stat",
+   "title": "Records verified",
+   "description": "Signed records whose signature + hash chain checked out.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 4,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.result == \"verified\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> sum()",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#73BF69"
+     },
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 20,
+   "type": "stat",
+   "title": "Messages rejected",
+   "description": "Rejected at the fog: bad signature, tampering, replay, schema or size violations.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 4,
+    "y": 31,
+    "w": 4,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.result != \"verified\") |> group() |> sum()",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#73BF69",
+        "value": null
+       },
+       {
+        "color": "#F2495C",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 21,
+   "type": "stat",
+   "title": "Privacy budget \u03b5 (active)",
+   "description": "Laplace mechanism \u03b5 applied to every published count. Smaller = more private, noisier. 'inf' = no noise.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 31,
+    "w": 4,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"privacy\" and r._field == \"epsilon_label\") |> group() |> last()",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#B877D9"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 22,
+   "type": "stat",
+   "title": "Node \u2192 dashboard latency (p95)",
+   "description": "95th percentile time from node timestamp to fog write.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 31,
+    "w": 4,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"e2e_latency_ms\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> quantile(q: 0.95)",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#B877D9"
+     },
+     "unit": "ms",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "area",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 23,
+   "type": "table",
+   "title": "Rejections by reason",
+   "description": "Why the fog rejected messages (security events).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 31,
+    "w": 8,
+    "h": 5
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.result != \"verified\") |> group(columns: [\"site_id\", \"reason\"]) |> sum() |> group() |> keep(columns: [\"site_id\", \"reason\", \"_value\"]) |> rename(columns: {_value: \"count\"})",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 24,
+   "type": "row",
+   "title": "Edge Health & OTA \u2014 node state, energy, alerts, model versions",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 36,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 25,
+   "type": "table",
+   "title": "Billboard nodes (latest heartbeat)",
+   "description": "Live state of each node: awake/asleep, speed, load, model version, unsent backlog, estimated energy saved.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 37,
+    "w": 14,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> last() |> pivot(rowKey: [\"site_id\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> group() |> keep(columns: [\"site_id\", \"state\", \"fps\", \"cpu_pct\", \"rss_mb\", \"model_version\", \"backlog\", \"energy_saved_pct\"])",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "energy_saved_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "displayName",
+        "value": "energy saved"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "cpu_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "displayName",
+        "value": "CPU"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "rss_mb"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "decmbytes"
+       },
+       {
+        "id": "displayName",
+        "value": "RAM"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "model_version"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "model version"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 26,
+   "type": "state-timeline",
+   "title": "Node state (awake / asleep)",
+   "description": "Duty cycling driven by the Tier-0 PIR sensor.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 37,
+    "w": 10,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"state_code\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: last, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "1": {
+         "text": "awake",
+         "color": "#73BF69"
+        },
+        "0": {
+         "text": "asleep",
+         "color": "#8AB8FF"
+        },
+        "-1": {
+         "text": "offline",
+         "color": "#F2495C"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 27,
+   "type": "table",
+   "title": "Health alerts",
+   "description": "Camera blocked, frozen video, detection drop, display stalled.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 43,
+    "w": 12,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"alerts\" and r._field == \"detail\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> sort(columns: [\"_time\"], desc: true) |> limit(n: 30) |> keep(columns: [\"_time\", \"site_id\", \"type\", \"_value\"]) |> rename(columns: {_value: \"detail\"})",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "type"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#F2495C"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 28,
+   "type": "table",
+   "title": "OTA model updates",
+   "description": "Signed over-the-air detector updates: applied or rejected (and why).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 43,
+    "w": 12,
+    "h": 7
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"ota_events\" and (r._field == \"version\" or r._field == \"reason\" or r._field == \"active_version\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> pivot(rowKey: [\"_time\", \"site_id\", \"result\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> group() |> sort(columns: [\"_time\"], desc: true) |> limit(n: 30) |> keep(columns: [\"_time\", \"site_id\", \"result\", \"version\", \"reason\", \"active_version\"])",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "result"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "applied": {
+            "color": "#73BF69"
+           },
+           "rejected": {
+            "color": "#F2495C"
+           },
+           "skipped": {
+            "color": "#8AB8FF"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 29,
+   "type": "timeseries",
+   "title": "Detector FPS per node",
+   "description": "Frames processed per second (CPU-only inference).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 50,
+    "w": 8,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"fps\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "none",
+     "decimals": 1,
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 30,
+   "type": "state-timeline",
+   "title": "Model version per site",
+   "description": "Which detector build each node is running (changes after an OTA update).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 50,
+    "w": 8,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"node_status\" and (r._field == \"model_version\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: last, createEmpty: false) |> map(fn: (r) => ({r with _field: r.site_id}))",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 31,
+   "type": "timeseries",
+   "title": "Tier-0 sensor: motion & light",
+   "description": "PIR motion (0/1) and LDR light level from the ESP32 (or its simulator).",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 50,
+    "w": 8,
+    "h": 6
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"sensor\" and (r._field == \"motion\" or r._field == \"light\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> aggregateWindow(every: 10s, fn: max, createEmpty: false)",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "light"
+      },
+      "properties": [
+       {
+        "id": "custom.axisPlacement",
+        "value": "right"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 32,
+   "type": "row",
+   "title": "Federated Forecast & Pricing \u2014 best slots to sell",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 56,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 33,
+   "type": "table",
+   "title": "Suggested slot prices (next 24 h)",
+   "description": "Federated forecaster predicts people passing per hour; multiplier = forecast \u00f7 average (1.0 = normal price). source=synthetic means the forecast was seeded with synthetic history.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 57,
+    "w": 14,
+    "h": 9
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: -2h) |> filter(fn: (r) => r._measurement == \"pricing\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> last() |> pivot(rowKey: [\"site_id\", \"slot\", \"source\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> group() |> sort(columns: [\"rank\"]) |> keep(columns: [\"site_id\", \"slot\", \"forecast_ots\", \"multiplier\", \"rank\", \"source\"])",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "multiplier"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background"
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "continuous-GrYlRd"
+        }
+       },
+       {
+        "id": "min",
+        "value": 0.5
+       },
+       {
+        "id": "max",
+        "value": 2
+       },
+       {
+        "id": "unit",
+        "value": "x"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 34,
+   "type": "barchart",
+   "title": "Forecast people per slot (best first)",
+   "description": "Top forecast slots across selected sites.",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 57,
+    "w": 10,
+    "h": 9
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: -2h) |> filter(fn: (r) => r._measurement == \"pricing\" and r._field == \"forecast_ots\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> last() |> group() |> map(fn: (r) => ({label: r.site_id + \" \" + r.slot, forecast: r._value})) |> sort(columns: [\"forecast\"], desc: true) |> limit(n: 12)",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#5794F2"
+     },
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "options": {
+    "xField": "label",
+    "orientation": "horizontal",
+    "showValue": "auto"
+   }
+  }
+ ]
 }

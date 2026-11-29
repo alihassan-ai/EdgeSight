@@ -1,105 +1,108 @@
-"""Metrics calculation and aggregation."""
+"""Audience metrics per publish window (all computed on-device; only aggregates leave the node).
+
+OTS          = person tracks first seen in this window (each track counted once, ever)
+impressions  = tracks whose cumulative looking time crossed min_look_s in this window (counted once)
+attention    = impressions / OTS (clipped to 1; a track may convert in a later window)
+avg_dwell_s  = mean cumulative looking time of impressed tracks active in this window
+creative_breakdown = impressions attributed to the creative on screen when the threshold was crossed
+creative_ots = tracks exposed to each creative in this window (funnel denominator)
+"""
+from __future__ import annotations
+
+import json
 import sqlite3
 import time
-import json
-from datetime import datetime
 from collections import defaultdict
 from pathlib import Path
 
+
 class MetricsCollector:
-    def __init__(self, db_path, window_s=60, min_look_duration_s=1.0):
+    def __init__(self, db_path, window_s=5, min_look_duration_s=1.0, clock=time.time):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.window_s = window_s
         self.min_look_s = min_look_duration_s
+        self.clock = clock
+        self.window_start = clock()
+        self.track_looking_time: dict[int, float] = {}   # tracks touched this window -> cumulative look
+        self.seen_before: set = set()                     # tracks counted as OTS in earlier windows
+        self.impressed: set = set()                       # tracks already counted as impressions
+        self.new_ots = 0
+        self.breakdown: dict[str, int] = defaultdict(int)
+        self.new_impressions = 0
+        self.creative_ots: dict[str, set] = defaultdict(set)
+        self.vehicle_ids: set = set()
+        self.vehicle_stats = {"avg_speed_kmh": 0.0, "driver_exposure_s": 0.0, "speed_n": 0}
+        self.detections = 0
+        self.frames = 0
+        with sqlite3.connect(self.db_path) as c:
+            c.execute("""CREATE TABLE IF NOT EXISTS metrics (ts REAL, window_s REAL, ots INTEGER,
+                impressions INTEGER, attention_rate REAL, avg_dwell_s REAL, vehicle_count INTEGER,
+                creative_breakdown TEXT)""")
 
-        # Current window tracking
-        self.window_start = time.time()
-        self.track_first_seen = {}
-        self.track_looking_time = defaultdict(float)
-        self.track_last_creative = {}
-        self.vehicle_count = 0
-        self.ots = 0  # opportunity to see
-
-        self._init_db()
-
-    def _init_db(self):
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("""CREATE TABLE IF NOT EXISTS metrics (
-            timestamp TEXT,
-            window_s INTEGER,
-            ots INTEGER,
-            impressions INTEGER,
-            attention_rate REAL,
-            avg_dwell_s REAL,
-            vehicle_count INTEGER,
-            creative_breakdown TEXT
-        )""")
-        conn.commit()
-        conn.close()
+    @property
+    def ots(self) -> int:
+        return self.new_ots
 
     def update_track(self, track_id, looking_time, current_creative):
-        """Update track data for current window."""
-        if track_id not in self.track_first_seen:
-            self.track_first_seen[track_id] = time.time()
-            self.ots += 1
-
+        """looking_time = cumulative seconds this track has looked at the screen so far."""
+        if track_id not in self.track_looking_time and track_id not in self.seen_before:
+            self.new_ots += 1
         self.track_looking_time[track_id] = looking_time
-        self.track_last_creative[track_id] = current_creative
+        self.creative_ots[current_creative].add(track_id)
+        if looking_time >= self.min_look_s and track_id not in self.impressed:
+            self.impressed.add(track_id)
+            self.new_impressions += 1
+            self.breakdown[current_creative] += 1
 
-    def add_vehicle(self):
-        """Increment vehicle count."""
-        self.vehicle_count += 1
+    def add_vehicle(self, track_id):
+        self.vehicle_ids.add(track_id)
 
-    def should_publish(self):
-        """Check if window is complete."""
-        return (time.time() - self.window_start) >= self.window_s
+    def set_vehicle_stats(self, avg_speed_kmh: float, driver_exposure_s: float, n: int):
+        self.vehicle_stats = {"avg_speed_kmh": float(avg_speed_kmh),
+                              "driver_exposure_s": float(driver_exposure_s), "speed_n": int(n)}
 
-    def calculate_and_reset(self):
-        """Calculate metrics for current window and reset."""
-        # Impressions = tracks with looking_time >= threshold
-        impressions = sum(1 for t in self.track_looking_time.values() if t >= self.min_look_s)
+    def add_frame(self, n_detections: int):
+        self.frames += 1
+        self.detections += n_detections
 
-        # Attention rate
-        attention_rate = (impressions / self.ots) if self.ots > 0 else 0.0
+    def should_publish(self) -> bool:
+        return (self.clock() - self.window_start) >= self.window_s
 
-        # Average dwell (only for tracks that became impressions)
-        dwell_times = [t for t in self.track_looking_time.values() if t >= self.min_look_s]
-        avg_dwell = (sum(dwell_times) / len(dwell_times)) if dwell_times else 0.0
-
-        # Per-creative breakdown
-        creative_impressions = defaultdict(int)
-        for tid, look_time in self.track_looking_time.items():
-            if look_time >= self.min_look_s:
-                creative_id = self.track_last_creative.get(tid, "unknown")
-                creative_impressions[creative_id] += 1
-
-        metrics = {
-            "timestamp": datetime.now().isoformat(),
-            "window_s": self.window_s,
-            "ots": self.ots,
+    def calculate_and_reset(self) -> dict:
+        looks = self.track_looking_time
+        impressions, ots = self.new_impressions, self.new_ots
+        dwell = [v for t, v in looks.items() if t in self.impressed]
+        breakdown = self.breakdown
+        now = self.clock()
+        m = {
+            "ts": round(now, 3),
+            "window_s": round(now - self.window_start, 2),
+            "ots": ots,
             "impressions": impressions,
-            "attention_rate": round(attention_rate, 3),
-            "avg_dwell_s": round(avg_dwell, 2),
-            "vehicle_count": self.vehicle_count,
-            "creative_breakdown": dict(creative_impressions)
+            "attention_rate": round(min(1.0, impressions / max(ots, 1)), 3),
+            "avg_dwell_s": round(sum(dwell) / len(dwell), 2) if dwell else 0.0,
+            "vehicle_count": len(self.vehicle_ids),
+            "avg_speed_kmh": round(self.vehicle_stats["avg_speed_kmh"], 1),
+            "driver_exposure_s": round(self.vehicle_stats["driver_exposure_s"], 1),
+            "creative_breakdown": dict(breakdown),
+            "creative_ots": {k: len(v) for k, v in self.creative_ots.items()},
         }
-
-        # Save to DB
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("""INSERT INTO metrics VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (metrics["timestamp"], metrics["window_s"], metrics["ots"],
-                     metrics["impressions"], metrics["attention_rate"], metrics["avg_dwell_s"],
-                     metrics["vehicle_count"], json.dumps(metrics["creative_breakdown"])))
-        conn.commit()
-        conn.close()
-
-        # Reset window
-        self.window_start = time.time()
-        self.track_first_seen.clear()
-        self.track_looking_time.clear()
-        self.track_last_creative.clear()
-        self.vehicle_count = 0
-        self.ots = 0
-
-        return metrics
+        with sqlite3.connect(self.db_path) as c:
+            c.execute("INSERT INTO metrics VALUES (?,?,?,?,?,?,?,?)",
+                      (m["ts"], m["window_s"], ots, impressions, m["attention_rate"], m["avg_dwell_s"],
+                       m["vehicle_count"], json.dumps(m["creative_breakdown"])))
+        self.window_start = now
+        # tracker IDs are never reused, so only tracks active in this window can reappear
+        self.seen_before = set(looks)
+        self.impressed &= self.seen_before
+        self.track_looking_time = {}
+        self.new_ots = 0
+        self.new_impressions = 0
+        self.breakdown = defaultdict(int)
+        self.creative_ots = defaultdict(set)
+        self.vehicle_ids = set()
+        self.vehicle_stats = {"avg_speed_kmh": 0.0, "driver_exposure_s": 0.0, "speed_n": 0}
+        self.detections = 0
+        self.frames = 0
+        return m

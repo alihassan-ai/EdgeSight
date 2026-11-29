@@ -1,82 +1,76 @@
-"""Teacher attention model using MediaPipe face mesh + head pose."""
+"""Attention estimation: MediaPipe FaceMesh landmarks -> head pose (yaw/pitch) -> looking yes/no.
+
+Head pose is computed from the face-plane normal of 3D landmarks (x, y in pixels; z from MediaPipe,
+same scale as x). No identity, no demographics, no crops stored: only (bbox, yaw, pitch, looking).
+"""
+from __future__ import annotations
+
 import cv2
 import numpy as np
-import mediapipe as mp
+
+L_EYE, R_EYE, FOREHEAD, CHIN = 33, 263, 10, 152
+
+
+def head_pose(pts: np.ndarray) -> tuple[float, float]:
+    """pts: [468, 3] landmark array (pixels). Returns (yaw_deg, pitch_deg); (0, 0) = facing camera."""
+    right = pts[R_EYE] - pts[L_EYE]
+    down = pts[CHIN] - pts[FOREHEAD]
+    n = np.cross(right, down)
+    n = n / (np.linalg.norm(n) + 1e-9)
+    yaw = float(np.degrees(np.arctan2(n[0], n[2])))
+    pitch = float(np.degrees(np.arctan2(-n[1], np.hypot(n[0], n[2]))))
+    return yaw, pitch
+
 
 class AttentionTeacher:
-    def __init__(self, yaw_threshold=30, pitch_threshold=20):
+    def __init__(self, yaw_threshold=30, pitch_threshold=20, max_faces=5):
+        import mediapipe as mp  # lazy: heavy import, only on pedestrian sites
         self.yaw_thr = yaw_threshold
         self.pitch_thr = pitch_threshold
-        self.mp_face_mesh = mp.solutions.face_mesh
-        self.face_mesh = self.mp_face_mesh.FaceMesh(
-            static_image_mode=False,
-            max_num_faces=5,
-            refine_landmarks=False,
-            min_detection_confidence=0.5
-        )
+        self.face_mesh = mp.solutions.face_mesh.FaceMesh(
+            static_image_mode=False, max_num_faces=max_faces, refine_landmarks=False,
+            min_detection_confidence=0.5, min_tracking_confidence=0.5)
 
-        # 3D model points (generic face)
-        self.model_points = np.array([
-            (0.0, 0.0, 0.0),          # Nose tip
-            (0.0, -330.0, -65.0),     # Chin
-            (-225.0, 170.0, -135.0),  # Left eye left corner
-            (225.0, 170.0, -135.0),   # Right eye right corner
-            (-150.0, -150.0, -125.0), # Left Mouth corner
-            (150.0, -150.0, -125.0)   # Right mouth corner
-        ], dtype=np.float64)
+    def is_looking(self, yaw: float, pitch: float) -> bool:
+        return abs(yaw) < self.yaw_thr and abs(pitch) < self.pitch_thr
 
-        # Camera matrix (approximate for 1920x1080)
-        self.focal_length = 1920
-        self.camera_matrix = np.array([
-            [self.focal_length, 0, 960],
-            [0, self.focal_length, 540],
-            [0, 0, 1]
-        ], dtype=np.float64)
-        self.dist_coeffs = np.zeros((4, 1))
-
-    def detect_faces(self, frame):
-        """Returns list of (bbox, yaw, pitch, looking) for each face."""
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        results = self.face_mesh.process(rgb)
-
+    def detect_faces(self, frame: np.ndarray) -> list[dict]:
+        h, w = frame.shape[:2]
+        res = self.face_mesh.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         faces = []
-        if results.multi_face_landmarks:
-            h, w = frame.shape[:2]
-            for face_landmarks in results.multi_face_landmarks:
-                # Get 2D landmarks for head pose (MediaPipe indices)
-                # 1=nose, 152=chin, 33=left eye left, 263=right eye right, 61=left mouth, 291=right mouth
-                indices = [1, 152, 33, 263, 61, 291]
-                image_points = []
-                for idx in indices:
-                    lm = face_landmarks.landmark[idx]
-                    image_points.append([lm.x * w, lm.y * h])
-                image_points = np.array(image_points, dtype=np.float64)
-
-                # solvePnP
-                success, rotation_vec, translation_vec = cv2.solvePnP(
-                    self.model_points, image_points, self.camera_matrix, self.dist_coeffs,
-                    flags=cv2.SOLVEPNP_ITERATIVE
-                )
-
-                if success:
-                    # Convert rotation vector to Euler angles
-                    rmat, _ = cv2.Rodrigues(rotation_vec)
-                    sy = np.sqrt(rmat[0, 0]**2 + rmat[1, 0]**2)
-                    pitch = np.arctan2(-rmat[2, 0], sy) * 180 / np.pi
-                    yaw = np.arctan2(rmat[2, 1], rmat[2, 2]) * 180 / np.pi
-
-                    looking = abs(yaw) < self.yaw_thr and abs(pitch) < self.pitch_thr
-
-                    # Bounding box from landmarks
-                    xs = [lm.x * w for lm in face_landmarks.landmark]
-                    ys = [lm.y * h for lm in face_landmarks.landmark]
-                    bbox = (int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)))
-
-                    faces.append({
-                        "bbox": bbox,
-                        "yaw": yaw,
-                        "pitch": pitch,
-                        "looking": looking
-                    })
-
+        for lms in res.multi_face_landmarks or []:
+            pts = np.array([(p.x * w, p.y * h, p.z * w) for p in lms.landmark], dtype=np.float64)
+            yaw, pitch = head_pose(pts)
+            x1, y1 = pts[:, :2].min(0)
+            x2, y2 = pts[:, :2].max(0)
+            bbox = (max(0, int(x1)), max(0, int(y1)), min(w, int(x2)), min(h, int(y2)))
+            faces.append({"bbox": bbox, "yaw": yaw, "pitch": pitch, "looking": self.is_looking(yaw, pitch)})
         return faces
+
+
+def match_faces_to_tracks(tracks, faces, radius_px: float) -> dict[int, bool]:
+    """Assign each face to the person track whose upper body contains/near it. Returns tid -> looking."""
+    out: dict[int, bool] = {}
+    for tid, b in tracks:
+        x1, y1, x2, y2 = b[:4]
+        head = ((x1 + x2) / 2, y1 + 0.15 * (y2 - y1))
+        best, best_d = None, radius_px
+        for f in faces:
+            fx1, fy1, fx2, fy2 = f["bbox"]
+            inside = x1 <= (fx1 + fx2) / 2 <= x2 and y1 <= (fy1 + fy2) / 2 <= y2
+            d = float(np.hypot((fx1 + fx2) / 2 - head[0], (fy1 + fy2) / 2 - head[1]))
+            if inside:
+                d = min(d, radius_px * 0.5)
+            if d < best_d:
+                best, best_d = f, d
+        out[tid] = bool(best and best["looking"])
+    return out
+
+
+def blur_faces(frame: np.ndarray, faces) -> np.ndarray:
+    for f in faces:
+        x1, y1, x2, y2 = f["bbox"]
+        roi = frame[y1:y2, x1:x2]
+        if roi.size:
+            frame[y1:y2, x1:x2] = cv2.GaussianBlur(roi, (51, 51), 30)
+    return frame

@@ -1,0 +1,5 @@
+track_id,n_estimates,median_speed_kmh,m_per_px,car_length_m_assumed,detector,video
+3,3,8.22,0.01851,4.5,fp32_640,traffic.mp4
+5,4,11.58,0.01851,4.5,fp32_640,traffic.mp4
+7,15,9.26,0.01851,4.5,fp32_640,traffic.mp4
+9,8,9.83,0.01851,4.5,fp32_640,traffic.mp4

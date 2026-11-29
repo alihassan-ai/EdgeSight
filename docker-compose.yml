@@ -1,63 +1,121 @@
-version: '3.8'
+# EdgeSight fog (Tier 2) + cloud (Tier 3) stack. Billboard nodes (Tier 1) run on the host
+# (webcam access) or in the constrained node container (benchmarks). Secrets come from .env.
+name: edgesight
+x-fog-env: &fog-env
+  MQTT_HOST: mosquitto
+  INFLUX_URL: http://influxdb:8086
+  INFLUX_TOKEN: ${INFLUX_TOKEN:?run scripts/provision.py}
+  MQTT_PASS_FOG: ${MQTT_PASS_FOG:-}
+  MQTT_PASS_CLOUD: ${MQTT_PASS_CLOUD:-}
+  MQTT_TLS: ${MQTT_TLS:-0}
+
 services:
   mosquitto:
-    image: eclipse-mosquitto:2.0
+    image: eclipse-mosquitto:2.0.20
     container_name: edgesight-mosquitto
-    ports:
-      - "1883:1883"
+    ports: ["127.0.0.1:1883:1883"]
     volumes:
-      - ./tier2_fog/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
-      - mosquitto_data:/mosquitto/data
-      - mosquitto_log:/mosquitto/log
-    networks:
-      - edgesight-net
+      - ./tier2_fog/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - es_mosquitto_data:/mosquitto/data
+    restart: unless-stopped
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128M}}}
+
   influxdb:
-    image: influxdb:2.7
+    image: influxdb:2.7.11
     container_name: edgesight-influxdb
-    ports:
-      - "8086:8086"
+    ports: ["127.0.0.1:8086:8086"]
     environment:
-      - DOCKER_INFLUXDB_INIT_MODE=setup
-      - DOCKER_INFLUXDB_INIT_USERNAME=admin
-      - DOCKER_INFLUXDB_INIT_PASSWORD=edgesight123
-      - DOCKER_INFLUXDB_INIT_ORG=edgesight
-      - DOCKER_INFLUXDB_INIT_BUCKET=billboard_metrics
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=edgesight-token
-    volumes:
-      - influxdb_data:/var/lib/influxdb2
-    networks:
-      - edgesight-net
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD:?run scripts/provision.py}
+      DOCKER_INFLUXDB_INIT_ORG: edgesight
+      DOCKER_INFLUXDB_INIT_BUCKET: billboard_metrics
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
+    volumes: [es_influx_data:/var/lib/influxdb2]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      retries: 20
+    deploy: {resources: {limits: {cpus: "1.0", memory: 1G}}}
+
   grafana:
     image: grafana/grafana:10.2.0
     container_name: edgesight-grafana
-    ports:
-      - "3000:3000"
+    ports: ["127.0.0.1:3000:3000"]
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?run scripts/provision.py}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/edgesight.json
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
     volumes:
-      - grafana_data:/var/lib/grafana
-      - ./tier3_cloud/grafana/provisioning:/etc/grafana/provisioning
-    depends_on:
-      - influxdb
-    networks:
-      - edgesight-net
-
-  fog_subscriber:
-    build:
-      context: .
-      dockerfile: Dockerfile.fog
-    container_name: edgesight-fog
-    depends_on:
-      - mosquitto
-      - influxdb
-    networks:
-      - edgesight-net
+      - es_grafana_data:/var/lib/grafana
+      - ./tier3_cloud/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on: [influxdb]
     restart: unless-stopped
+    deploy: {resources: {limits: {cpus: "1.0", memory: 512M}}}
+
+  fog_ingest:
+    build: {context: ., dockerfile: Dockerfile.fog}
+    image: edgesight-fog:latest
+    container_name: edgesight-fog
+    environment:
+      <<: *fog-env
+      DP_EPSILON: ${DP_EPSILON:-1.0}
+    volumes:
+      - ./keys/registry.json:/app/keys/registry.json:ro
+      - es_fog_state:/app/data/fog
+    depends_on:
+      mosquitto: {condition: service_started}
+      influxdb: {condition: service_healthy}
+    restart: unless-stopped
+    deploy: {resources: {limits: {cpus: "1.0", memory: 256M}}}
+
+  fog_ota:
+    image: edgesight-fog:latest
+    container_name: edgesight-ota
+    command: ["python", "-m", "tier2_fog.ota_registry"]
+    ports: ["127.0.0.1:8090:8090"]
+    volumes: ["./data/ota:/app/data/ota:ro"]
+    depends_on: [fog_ingest]
+    restart: unless-stopped
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128M}}}
+
+  cloud_qr:
+    image: edgesight-fog:latest
+    container_name: edgesight-qr
+    command: ["python", "-m", "tier3_cloud.qr_service"]
+    environment: *fog-env
+    ports: ["0.0.0.0:8000:8000"]   # LAN-exposed on purpose: phones scan the billboard QR
+    depends_on: [fog_ingest]
+    restart: unless-stopped
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128M}}}
+
+  cloud_pricing:
+    image: edgesight-fog:latest
+    container_name: edgesight-pricing
+    command: ["python", "-m", "tier3_cloud.pricing", "--loop", "300"]
+    environment: *fog-env
+    volumes: ["./models/forecaster:/app/models/forecaster:ro"]
+    depends_on: [fog_ingest]
+    restart: unless-stopped
+    deploy: {resources: {limits: {cpus: "0.5", memory: 256M}}}
+
+  fl_server:
+    image: edgesight-fog:latest
+    container_name: edgesight-flower
+    command: ["python", "-m", "tier2_fog.fl_server"]
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["./models/forecaster:/app/models/forecaster"]
+    profiles: ["fl"]
+    deploy: {resources: {limits: {cpus: "1.0", memory: 512M}}}
+
 volumes:
-  mosquitto_data:
-  mosquitto_log:
-  influxdb_data:
-  grafana_data:
-networks:
-  edgesight-net:
-    driver: bridge
+  es_mosquitto_data:
+  es_influx_data:
+  es_grafana_data:
+  es_fog_state:

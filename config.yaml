@@ -1,44 +1,115 @@
-# EdgeSight Configuration
-site_id: "billboard_a"
-tier0:
-  mqtt_topic: "edgesight/tier0/motion"
-tier1:
-  camera_id: 0
-  display:
-    fullscreen: true
-    creative_duration_s: 10
-  perception:
-    yolo_model: "yolov8n.pt"
-    confidence_threshold: 0.5
+# EdgeSight configuration (single source for thresholds, topics, sites, limits).
+# Secrets are NOT here: they come from .env (see .env.example) via environment variables.
+
+sites:
+  site_a:      {source: 0, display: true, kind: pedestrian}          # live webcam + billboard screen
+  site_b:      {source: data/videos/street_b.mp4, display: false, kind: pedestrian}
+  site_c:      {source: data/videos/street_c.mp4, display: false, kind: pedestrian}
+  site_traffic: {source: data/videos/traffic.mp4, display: false, kind: traffic, conf_threshold: 0.25}
+
+mqtt:
+  broker: localhost          # env MQTT_HOST overrides
+  port: 1883                 # env MQTT_PORT overrides
+  tls: false                 # env MQTT_TLS=1 overrides (port 8883)
+  ca_cert: certs/ca.crt
+  topic_root: edgesight
+  max_payload_bytes: 8192
+
+influxdb:
+  url: http://localhost:8086 # env INFLUX_URL overrides
+  org: edgesight
+  bucket: billboard_metrics
+  # token: env INFLUX_TOKEN
+
+detector:
+  variant: int8_320          # fp32_640 | fp32_320 | int8_320
+  conf_threshold: 0.4
+  threads: 2
+  variants:
+    fp32_640: {path: models/onnx/yolov8n_fp32_640.onnx, imgsz: 640}
+    fp32_320: {path: models/onnx/yolov8n_fp32_320.onnx, imgsz: 320}
+    int8_320: {path: models/onnx/yolov8n_int8_320.onnx, imgsz: 320}
+
+node:
+  data_dir: data/node        # per-site SQLite (metrics, chain, bandit) — gitignored
+  key_dir: keys/nodes        # per-site Ed25519 private keys + pinned OTA pubkey — gitignored, chmod 600
+  publish_interval_s: 5
+  status_interval_s: 5
+  creative_duration_s: 10
+  creatives: [coffee, phone, sneaker, food]
+  realtime_replay: true      # pace video files at native FPS
   attention:
     yaw_threshold_deg: 30
     pitch_threshold_deg: 20
     min_look_duration_s: 1.0
-  metrics:
-    db_path: "tier1_node/billboard.db"
-    publish_interval_s: 5
-tier2:
-  mqtt:
-    broker: "localhost"
-    port: 1883
-  influxdb:
-    url: "http://localhost:8086"
-    token: "edgesight-token"
-    org: "edgesight"
-    bucket: "billboard_metrics"
-tier3:
-  grafana:
-    port: 3000
-resources:
-  cpus: 1.5
-  memory_gb: 2.0
+    match_radius_px: 150
+  display:
+    fullscreen: false
+    show_debug: true         # debug window (faces blurred)
+    qr: true
 
-# Vehicle homography calibration (per site)
-# Format: [image_px, world_meters] for 4 points
-vehicle_homography:
-  site_traffic:
-    - [[100, 400], [0, 0]]
-    - [[500, 400], [10, 0]]
-    - [[100, 300], [0, 5]]
-    - [[500, 300], [10, 5]]
-  visibility_distance_m: 10.0
+dutycycle:
+  enabled: true
+  no_motion_timeout_s: 30    # no PIR motion for N s -> sleep
+  sleep_poll_s: 0.5
+  # energy model (documented assumption, not measured power)
+  active_power_w: 6.4        # Pi-4-class SoC under load
+  sleep_power_w: 2.7         # Pi-4-class idle
+
+health:
+  dark_brightness: 25        # mean gray below -> camera blocked
+  min_variance: 40           # gray variance below -> blocked/blank
+  frozen_frames: 30          # identical consecutive frame hashes -> frozen
+  baseline_windows: 12       # rolling baseline for detection-drop
+  drop_ratio: 0.2            # detections < 20% of baseline -> alert
+  drop_windows: 2            # ... for this many consecutive windows
+  min_activity: 2.0          # ... while the scene is busy (mean abs frame diff, 0-255)
+  display_stall_s: 5
+  alert_cooldown_s: 30
+
+vehicles:
+  visibility_distance_m: 60.0  # distance over which a driver can read the billboard
+  min_track_s: 0.5
+  homography:                  # set by benchmarks/calibrate_traffic.py (A3)
+    site_traffic:
+      image: [[0, 0], [768, 0], [768, 432], [0, 432]]
+      world: [[0, 0], [14.214, 0], [14.214, 7.995], [0, 7.995]]
+
+bandit:
+  alpha_prior: 1.0
+  beta_prior: 1.0
+
+privacy:
+  dp_epsilon: 1.0            # Laplace mechanism on published counts; "inf" disables noise
+  dp_sensitivity: 1.0
+  seed: null
+
+fog:
+  state_path: data/fog/state.json
+  key_registry: keys/registry.json
+  max_clock_skew_s: 60       # reject messages from the future
+  max_record_age_s: 86400    # store-and-forward window: reject records older than this
+  ota:
+    host: 0.0.0.0
+    port: 8090
+    model_dir: data/ota
+    public_url: http://localhost:8090
+  flower:
+    address: 0.0.0.0:8080
+    rounds: 20
+
+cloud:
+  qr:
+    port: 8000
+    public_base_url: auto    # auto = http://<LAN-IP>:8000
+  pricing:
+    horizon_h: 24
+
+fl:
+  hidden: 16
+  lags: [1, 2, 3, 24]
+  local_epochs: 2
+  lr: 0.01
+  batch_size: 32
+  rounds: 20
+  seed: 42

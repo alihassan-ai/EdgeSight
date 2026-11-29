@@ -1,101 +1,221 @@
 #!/usr/bin/env python3
-"""MQTT subscriber writing verified metrics to InfluxDB."""
+"""Fog ingest (Tier 2): MQTT -> validate -> verify -> differential privacy -> InfluxDB (Tier 3).
+
+Pipeline for every message:
+  size limit -> JSON parse -> topic/site consistency -> JSON-schema validation ->
+  (metrics) timestamp window + Ed25519/hash-chain verification + replay check (monotonic seq) ->
+  Laplace noise on counts -> InfluxDB write.  Rejections are logged and counted, never written as data.
+"""
+from __future__ import annotations
+
 import json
-import yaml
-import paho.mqtt.client as mqtt
-from influxdb_client import InfluxDBClient, Point
+import logging
+import math
+import threading
+import time
+from collections import Counter
+
+from influxdb_client import InfluxDBClient, Point, WritePrecision
 from influxdb_client.client.write_api import SYNCHRONOUS
-from datetime import datetime
+
+from common.config import load_config, parse_epsilon, resolve
+from common.mqtt import connect, make_client
+from common.schemas import validate
+from tier2_fog.dp import LaplaceMechanism
 from tier2_fog.verifier import MetricsVerifier
 
-class MetricsSubscriber:
-    def __init__(self, config_path="config.yaml"):
-        with open(config_path) as f:
-            cfg = yaml.safe_load(f)
+log = logging.getLogger("fog")
+STATE_CODE = {"active": 1, "sleep": 0, "offline": -1}
 
-        # MQTT
-        self.broker = cfg["tier2"]["mqtt"]["broker"]
-        self.port = cfg["tier2"]["mqtt"]["port"]
-        self.topic = "edgesight/+/metrics"
 
-        # InfluxDB
-        influx_cfg = cfg["tier2"]["influxdb"]
-        self.influx_client = InfluxDBClient(
-            url=influx_cfg["url"],
-            token=influx_cfg["token"],
-            org=influx_cfg["org"]
-        )
-        self.write_api = self.influx_client.write_api(write_options=SYNCHRONOUS)
-        self.bucket = influx_cfg["bucket"]
-        self.org = influx_cfg["org"]
+class FogIngest:
+    def __init__(self, cfg: dict | None = None, write=None):
+        self.cfg = cfg = cfg or load_config()
+        f = cfg["fog"]
+        self.root = cfg["mqtt"]["topic_root"]
+        self.max_bytes = cfg["mqtt"]["max_payload_bytes"]
+        self.skew, self.max_age = f["max_clock_skew_s"], f["max_record_age_s"]
+        self.registry_path = resolve(f["key_registry"])
+        self.state_path = resolve(f["state_path"])
+        self.verifier = MetricsVerifier.from_files(self.registry_path, self.state_path)
+        p = cfg["privacy"]
+        self.dp = LaplaceMechanism(parse_epsilon(p["dp_epsilon"]), p["dp_sensitivity"], p.get("seed"))
+        self.stats = Counter()
+        self.lock = threading.Lock()
+        if write is None:
+            ic = cfg["influxdb"]
+            self.influx = InfluxDBClient(url=ic["url"], token=ic["token"], org=ic["org"], timeout=10_000)
+            api = self.influx.write_api(write_options=SYNCHRONOUS)
+            write = lambda pts: api.write(bucket=ic["bucket"], org=ic["org"], record=pts,  # noqa: E731
+                                          write_precision=WritePrecision.MS)
+        self.write = write
 
-        # Verifier
-        self.verifier = MetricsVerifier()
-        self.verified_count = 0
-        self.tamper_count = 0
+    # ------------------------------------------------------------------ routing
+    def handle(self, topic: str, payload: bytes) -> str:
+        """Process one MQTT message. Returns an outcome string (for tests/metrics)."""
+        with self.lock:
+            out = self._handle(topic, payload)
+            self.stats[out] += 1
+            return out
 
-        # MQTT client
-        self.mqtt_client = mqtt.Client(client_id="fog_subscriber")
-        self.mqtt_client.on_connect = self._on_connect
-        self.mqtt_client.on_message = self._on_message
-
-    def _on_connect(self, client, userdata, flags, rc):
-        print(f"Connected to MQTT broker: {rc}")
-        client.subscribe(self.topic)
-        print(f"Subscribed to {self.topic}")
-
-    def _on_message(self, client, userdata, msg):
+    def _reject(self, site: str, reason: str, kind: str) -> str:
+        log.warning("REJECT site=%s kind=%s reason=%s", site, kind, reason)
         try:
-            parts = msg.topic.split('/')
-            site_id = parts[1] if len(parts) > 1 else "unknown"
-            data = json.loads(msg.payload.decode())
+            self.write([Point("integrity").tag("site_id", site[:32]).tag("result", "rejected")
+                        .tag("reason", reason.split(":")[0][:40]).tag("kind", kind).field("count", 1)])
+        except Exception as e:  # influx down -> still reject
+            log.error("influx write failed: %s", e)
+        return f"rejected:{reason.split(':')[0]}"
 
-            # Verify if signature present
-            verified = True
-            reason = "ok"
-            if "signature" in data and "hash" in data:
-                verified, reason = self.verifier.verify(
-                    site_id,
-                    data.get("prev_hash_full", data.get("prev_hash", "0" * 64)),
-                    data["hash"],
-                    data["signature"],
-                    data["pubkey"],
-                    json.dumps({k: v for k, v in data.items() if k not in ["signature", "hash", "prev_hash", "prev_hash_full", "pubkey"]})
-                )
+    def _handle(self, topic: str, payload: bytes) -> str:
+        parts = topic.split("/")
+        if len(payload) > self.max_bytes:
+            return self._reject(parts[1] if len(parts) > 1 else "?", "oversized", "any")
+        if len(parts) == 3 and parts[0] == self.root and parts[1] == "fog" and parts[2] == "control":
+            return self._control(payload)
+        if len(parts) != 3 or parts[0] != self.root:
+            return "ignored"
+        site, kind = parts[1], parts[2]
+        try:
+            msg = json.loads(payload)
+        except (ValueError, UnicodeDecodeError):
+            return self._reject(site, "bad_json", kind)
+        if not isinstance(msg, dict):
+            return self._reject(site, "bad_json", kind)
+        err = validate(kind, msg)
+        if err:
+            return self._reject(site, f"schema:{err}", kind)
+        if msg.get("site_id") != site:
+            return self._reject(site, "topic_mismatch", kind)
+        return getattr(self, f"_on_{kind}")(site, msg)
 
-                if verified:
-                    self.verified_count += 1
-                else:
-                    self.tamper_count += 1
-                    print(f"TAMPER ALERT: {site_id} - {reason}")
+    def _control(self, payload: bytes) -> str:
+        try:
+            eps = parse_epsilon(json.loads(payload)["dp_epsilon"])
+        except (ValueError, KeyError, TypeError):
+            return "rejected:bad_control"
+        self.dp.set_epsilon(eps)
+        log.info("DP epsilon set to %s", self.dp.label())
+        self.write([Point("privacy").field("epsilon", -1.0 if math.isinf(eps) else eps)
+                    .field("epsilon_label", self.dp.label())])
+        return "control"
 
-            print(f"Received {site_id}: OTS={data['ots']}, Verified={verified}")
+    # ------------------------------------------------------------------ metrics
+    def _on_metrics(self, site: str, m: dict) -> str:
+        now = time.time()
+        if m["ts"] > now + self.skew:
+            return self._reject(site, "future_timestamp", "metrics")
+        if now - m["ts"] > self.max_age:
+            return self._reject(site, "stale_timestamp", "metrics")
+        if site not in self.verifier.registry:  # allow sites provisioned after start
+            self.verifier.registry = MetricsVerifier.from_files(self.registry_path).registry
+        ok, reason = self.verifier.verify(m)
+        if not ok and reason != "chain_break":
+            return self._reject(site, reason, "metrics")
+        self.verifier.save_state(self.state_path)
+        ts_ms = int(m["ts"] * 1000)
+        dp = self.dp
+        ots, imp = dp.noisy_count(m["ots"]), dp.noisy_count(m["impressions"])
+        eps = dp.label()
+        pts = [
+            Point("audience").tag("site_id", site).tag("epsilon", eps)
+            .field("ots", ots).field("impressions", imp)
+            .field("attention_rate", round(min(1.0, imp / ots), 3) if ots else 0.0)
+            .field("avg_dwell_s", float(min(m["avg_dwell_s"], 60.0)))
+            .field("verified", 1 if ok else 0).field("seq", m["seq"])
+            .field("state", m.get("state", "active")).time(ts_ms, WritePrecision.MS),
+            Point("vehicles").tag("site_id", site)
+            .field("vehicle_count", dp.noisy_count(m["vehicle_count"]))
+            .field("avg_speed_kmh", float(m.get("avg_speed_kmh", 0.0)))
+            .field("driver_exposure_s", float(m.get("driver_exposure_s", 0.0))).time(ts_ms, WritePrecision.MS),
+            Point("privacy").field("epsilon", -1.0 if math.isinf(dp.epsilon) else dp.epsilon)
+            .field("epsilon_label", eps).time(ts_ms, WritePrecision.MS),
+        ]
+        for c in set(m["creative_breakdown"]) | set(m.get("creative_ots", {})):
+            pts.append(Point("creative").tag("site_id", site).tag("creative", c)
+                       .field("impressions", dp.noisy_count(m["creative_breakdown"].get(c, 0)))
+                       .field("ots", dp.noisy_count(m.get("creative_ots", {}).get(c, 0)))
+                       .time(ts_ms, WritePrecision.MS))
+        self.write(pts)
+        latency_ms = (time.time() - m["ts"]) * 1000
+        self.write([Point("integrity").tag("site_id", site).tag("result", "verified" if ok else "accepted")
+                    .tag("reason", reason).tag("kind", "metrics").field("count", 1)
+                    .field("e2e_latency_ms", round(latency_ms, 1)).field("seq", m["seq"])])
+        if not ok:
+            log.warning("CHAIN BREAK site=%s seq=%s (record authentic, predecessor missing)", site, m["seq"])
+        return "verified" if ok else "chain_break"
 
-            # Write to InfluxDB
-            point = Point("billboard_metrics") \
-                .tag("site_id", site_id) \
-                .tag("verified", str(verified)) \
-                .field("ots", data["ots"]) \
-                .field("impressions", data["impressions"]) \
-                .field("attention_rate", data["attention_rate"]) \
-                .field("avg_dwell_s", data["avg_dwell_s"]) \
-                .field("vehicle_count", data["vehicle_count"]) \
-                .field("verified_int", 1 if verified else 0) \
-                .time(datetime.fromisoformat(data["timestamp"]))
+    # ------------------------------------------------------------------ side channels
+    def _on_status(self, site, s) -> str:
+        p = (Point("node_status").tag("site_id", site).field("state", s["state"])
+             .field("state_code", STATE_CODE[s["state"]]))
+        for k in ("fps", "cpu_pct", "rss_mb", "energy_saved_pct", "energy_j", "baseline_energy_j"):
+            if isinstance(s.get(k), (int, float)):
+                p = p.field(k, float(s[k]))
+        if "backlog" in s:
+            p = p.field("backlog", int(s["backlog"]))
+        if s.get("model_version"):
+            p = p.field("model_version", s["model_version"])
+        self.write([p])
+        return "status"
 
-            for creative, count in data.get("creative_breakdown", {}).items():
-                point = point.field(f"creative_{creative}", count)
+    def _on_alerts(self, site, a) -> str:
+        log.warning("ALERT site=%s type=%s %s", site, a["type"], a.get("detail", ""))
+        self.write([Point("alerts").tag("site_id", site).tag("type", a["type"])
+                    .field("detail", a.get("detail", "")).field("count", 1)])
+        return "alert"
 
-            self.write_api.write(bucket=self.bucket, org=self.org, record=point)
+    def _on_tier0(self, site, s) -> str:
+        p = Point("sensor").tag("site_id", site).field("motion", 1 if s["motion"] else 0)
+        if isinstance(s.get("light"), (int, float)):
+            p = p.field("light", float(s["light"]))
+        self.write([p])
+        return "sensor"
 
-        except Exception as e:
-            print(f"Error processing message: {e}")
+    def _on_ota(self, site, e) -> str:
+        log.info("OTA site=%s result=%s version=%s reason=%s", site, e["result"], e["version"], e.get("reason"))
+        self.write([Point("ota_events").tag("site_id", site).tag("result", e["result"])
+                    .field("version", e["version"]).field("reason", e.get("reason", ""))
+                    .field("active_version", e.get("active_version", "")).field("count", 1)])
+        return "ota"
 
+    def _on_bandit(self, site, b) -> str:
+        p = Point("bandit").tag("site_id", site).field("creative", b["creative"])
+        for c, v in (b.get("posterior") or {}).items():
+            p = p.field(f"p_{c}", float(v))
+        self.write([p])
+        return "bandit"
+
+    # ------------------------------------------------------------------ run
     def run(self):
-        self.mqtt_client.connect(self.broker, self.port, 60)
-        print("Fog subscriber running...")
-        self.mqtt_client.loop_forever()
+        c = make_client("fog-ingest", identity="fog", clean_session=False, cfg=self.cfg)
+        r = self.root
+
+        def on_connect(client, userdata, flags, rc, props=None):
+            log.info("connected to broker rc=%s", rc)
+            for k in ("metrics", "status", "alerts", "tier0", "ota", "bandit"):
+                client.subscribe(f"{r}/+/{k}", qos=1)
+            client.subscribe(f"{r}/fog/control", qos=1)
+
+        def on_message(client, userdata, msg):
+            try:
+                self.handle(msg.topic, msg.payload)
+            except Exception as e:  # never crash the ingest loop
+                self.stats["error"] += 1
+                log.exception("error processing %s: %s", msg.topic, e)
+
+        c.on_connect, c.on_message = on_connect, on_message
+        connect(c, self.cfg)
+        c.loop_start()
+        try:
+            self._control(json.dumps({"dp_epsilon": self.dp.label()}).encode())
+        except Exception as e:
+            log.error("influx not ready: %s", e)
+        while True:
+            time.sleep(30)
+            log.info("stats %s", dict(self.stats))
+
 
 if __name__ == "__main__":
-    sub = MetricsSubscriber()
-    sub.run()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    FogIngest().run()

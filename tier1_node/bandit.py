@@ -5,7 +5,8 @@ from pathlib import Path
 from datetime import datetime
 
 class ThompsonBandit:
-    def __init__(self, creative_ids, db_path, alpha_prior=1.0, beta_prior=1.0):
+    def __init__(self, creative_ids, db_path, alpha_prior=1.0, beta_prior=1.0, seed=None):
+        self.rng = np.random.default_rng(seed)
         self.creative_ids = creative_ids
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +82,7 @@ class ThompsonBandit:
         for cid in self.creative_ids:
             key = (cid, context)
             alpha, beta = self.posteriors.get(key, (self.alpha_prior, self.beta_prior))
-            samples[cid] = np.random.beta(alpha, beta)
+            samples[cid] = self.rng.beta(alpha, beta)
 
         # Pick creative with highest sample
         selected = max(samples, key=samples.get)
@@ -92,9 +93,9 @@ class ThompsonBandit:
         key = (creative_id, context)
         alpha, beta = self.posteriors.get(key, (self.alpha_prior, self.beta_prior))
 
-        # Bayesian update
+        # Bayesian (Beta-Bernoulli) update; reward is clipped to {0, 1}
         if reward > 0:
-            alpha += reward
+            alpha += 1
         else:
             beta += 1
 
@@ -116,3 +117,11 @@ class ThompsonBandit:
         conn.close()
         total = sum(shares.values())
         return {k: v/total if total > 0 else 0 for k, v in shares.items()}
+
+    def posterior_means(self, context):
+        """Expected attention probability per creative for a context (for dashboards)."""
+        out = {}
+        for cid in self.creative_ids:
+            a, b = self.posteriors.get((cid, context), (self.alpha_prior, self.beta_prior))
+            out[cid] = a / (a + b)
+        return out

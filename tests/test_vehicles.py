@@ -1,50 +1,48 @@
-"""Test vehicle speed and exposure calculations."""
-import numpy as np
-from tier1_node.vehicles import VehicleExposure
+"""Vehicle speed / exposure via homography."""
+import pytest
 
-def test_speed_calculation():
-    """Test homography-based speed calculation."""
-    # Homography: 4 points (image px -> world meters)
-    # Simple 1:1 mapping for test: (100,100)->(1,1), (200,100)->(2,1), (100,200)->(1,2), (200,200)->(2,2)
-    homography_points = [
-        ((100, 100), (1, 1)),
-        ((200, 100), (2, 1)),
-        ((100, 200), (1, 2)),
-        ((200, 200), (2, 2))
-    ]
+from tier1_node.vehicles import VehicleExposure, homography_from_points
 
-    ve = VehicleExposure(homography_points, visibility_distance_m=10.0)
+# 100 px = 1 m
+H = homography_from_points([[0, 0], [100, 0], [100, 100], [0, 100]], [[0, 0], [1, 0], [1, 1], [0, 1]])
 
-    # Simulate vehicle moving 100px in 1s (should be ~1 m/s = 3.6 km/h)
+
+def test_speed_and_exposure():
+    ve = VehicleExposure(H, visibility_distance_m=10.0, min_track_s=0.5)
     ve.update_track(1, (100, 100, 110, 110), 0.0)
-    ve.update_track(1, (200, 100, 210, 110), 1.0)
+    ve.update_track(1, (600, 100, 610, 110), 1.0)  # 5 m in 1 s = 18 km/h
+    m = ve.window_metrics()
+    assert m["n"] == 1
+    assert m["avg_speed_kmh"] == pytest.approx(18.0, rel=1e-3)
+    assert m["driver_exposure_s"] == pytest.approx(10.0 / 5.0, rel=1e-3)
 
-    metrics = ve.get_window_metrics()
-    assert metrics["vehicle_count"] == 1
-    assert 3.0 < metrics["avg_speed_kmh"] < 4.5  # ~3.6 km/h with tolerance
-    assert 8.0 < metrics["avg_exposure_s"] < 12.0  # ~10s exposure
 
-def test_exposure_calculation():
-    """Test exposure time calculation."""
-    homography_points = [
-        ((0, 0), (0, 0)),
-        ((100, 0), (10, 0)),
-        ((0, 100), (0, 10)),
-        ((100, 100), (10, 10))
-    ]
-
-    ve = VehicleExposure(homography_points, visibility_distance_m=10.0)
-
-    # Vehicle at 10 m/s -> exposure = 10m / 10m/s = 1s
+def test_no_homography_no_speed():
+    ve = VehicleExposure(None)
     ve.update_track(1, (0, 0, 10, 10), 0.0)
-    ve.update_track(1, (100, 0, 110, 10), 1.0)  # Moved 10m in 1s
+    assert ve.window_metrics() == {"avg_speed_kmh": 0.0, "driver_exposure_s": 0.0, "n": 0}
 
-    metrics = ve.get_window_metrics()
-    assert 0.8 < metrics["avg_exposure_s"] < 1.2  # ~1s exposure
 
-def test_zero_vehicles():
-    """Test zero vehicles case."""
-    ve = VehicleExposure()
-    metrics = ve.get_window_metrics()
-    assert metrics["vehicle_count"] == 0
-    assert metrics["avg_speed_kmh"] == 0.0
+def test_implausible_speed_discarded():
+    ve = VehicleExposure(H, min_track_s=0.1)
+    ve.update_track(1, (0, 0, 10, 10), 0.0)
+    ve.update_track(1, (100000, 0, 100010, 10), 0.2)  # 1000 m in 0.2 s
+    assert ve.window_metrics()["n"] == 0
+
+
+def test_truncated_box_uses_visible_edge():
+    # car leaving at the bottom: bottom edge stuck at frame border, top edge moves
+    ve = VehicleExposure(H, min_track_s=0.5)
+    ve.update_track(1, (10, 300, 50, 400), 0.0, frame_wh=(640, 400))
+    ve.update_track(2, (10, 0, 50, 400), 0.5, frame_wh=(640, 400))  # cut top and bottom -> ignored
+    ve.update_track(1, (10, 400, 50, 400), 1.0, frame_wh=(640, 400))
+    m = ve.window_metrics()
+    assert 2 not in ve.positions or not ve.positions[2]
+    assert m["n"] == 1 and m["avg_speed_kmh"] == pytest.approx(3.6, rel=1e-3)  # 1 m/s (top edge 300->400)
+
+
+def test_reset_window_prunes_stale():
+    ve = VehicleExposure(H)
+    ve.update_track(1, (0, 0, 10, 10), 0.0)
+    ve.reset_window(now=100.0)
+    assert ve.positions == {} and ve.speeds == {}

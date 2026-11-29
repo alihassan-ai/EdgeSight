@@ -1,63 +1,103 @@
-"""Test hash chain and signature verification."""
-import tempfile
+"""Ed25519 hash chain: signing, verification, tamper/delete/insert/replay/spoof detection."""
 import json
-from tier1_node.signer import MetricsSigner
+import os
+import stat
+
+import pytest
+
+from common.chain import GENESIS
+from tier1_node.signer import MetricsSigner, load_or_create_key, pubkey_hex
 from tier2_fog.verifier import MetricsVerifier
 
-def test_hash_chain():
-    """Test hash chain continuity."""
-    with tempfile.NamedTemporaryFile(suffix='.key', delete=False) as kf, \
-         tempfile.NamedTemporaryFile(suffix='.db', delete=False) as df:
 
-        signer = MetricsSigner(kf.name, df.name)
+def rec(i):
+    return {"v": 1, "ts": 1000.0 + i, "window_s": 5, "ots": i, "impressions": i // 2, "attention_rate": 0.5,
+            "avg_dwell_s": 1.5, "vehicle_count": 0, "creative_breakdown": {"coffee": i // 2}}
 
-        m1 = {"timestamp": "2024-01-01T10:00:00", "ots": 5, "impressions": 3,
-              "attention_rate": 0.6, "avg_dwell_s": 2.5, "vehicle_count": 2, "creative_breakdown": {}}
-        m2 = {"timestamp": "2024-01-01T10:01:00", "ots": 3, "impressions": 2,
-              "attention_rate": 0.67, "avg_dwell_s": 3.0, "vehicle_count": 1, "creative_breakdown": {}}
 
-        sig1 = signer.sign_record(m1)
-        sig2 = signer.sign_record(m2)
+@pytest.fixture
+def chain(tmp_path):
+    s = MetricsSigner(tmp_path / "k.key", tmp_path / "c.db", "site_x")
+    msgs = [s.sign_record(rec(i)) for i in range(1, 6)]
+    return s, msgs
 
-        # Verify chain
-        verifier = MetricsVerifier()
 
-        # First record
-        verified1, _ = verifier.verify(
-            "test", "0" * 64, sig1["hash"],
-            sig1["signature"], sig1["pubkey"],
-            json.dumps(m1, sort_keys=True, separators=(',', ':'))
-        )
-        assert verified1
+def fresh(s):
+    return MetricsVerifier({"site_x": s.pubkey})
 
-        # Second record (chain continuity)
-        verified2, _ = verifier.verify(
-            "test", sig1["hash"], sig2["hash"],
-            sig2["signature"], sig2["pubkey"],
-            json.dumps(m2, sort_keys=True, separators=(',', ':'))
-        )
-        assert verified2
 
-def test_tamper_detection():
-    """Test tampered record detection."""
-    with tempfile.NamedTemporaryFile(suffix='.key', delete=False) as kf, \
-         tempfile.NamedTemporaryFile(suffix='.db', delete=False) as df:
+def test_valid_chain(chain):
+    s, msgs = chain
+    v = fresh(s)
+    assert msgs[0]["prev_hash"] == GENESIS
+    assert all(v.verify(m) == (True, "ok") for m in msgs)
 
-        signer = MetricsSigner(kf.name, df.name)
-        m = {"timestamp": "2024-01-01T10:00:00", "ots": 5, "impressions": 3,
-             "attention_rate": 0.6, "avg_dwell_s": 2.5, "vehicle_count": 2, "creative_breakdown": {}}
-        sig = signer.sign_record(m)
 
-        verifier = MetricsVerifier()
+def test_edit_detected(chain):
+    s, msgs = chain
+    m = dict(msgs[0], ots=999)
+    assert fresh(s).verify(m) == (False, "hash_mismatch")
 
-        # Tamper with data
-        m_tampered = m.copy()
-        m_tampered["ots"] = 999
 
-        verified, reason = verifier.verify(
-            "test", "0" * 64, sig["hash"],
-            sig["signature"], sig["pubkey"],
-            json.dumps(m_tampered, sort_keys=True, separators=(',', ':'))
-        )
-        assert not verified
-        assert "hash_mismatch" in reason
+def test_forged_signature_detected(chain):
+    s, msgs = chain
+    m = dict(msgs[0], signature="00" * 64)
+    assert fresh(s).verify(m) == (False, "invalid_signature")
+
+
+def test_delete_detected(chain):
+    s, msgs = chain
+    v = fresh(s)
+    v.verify(msgs[0])
+    ok, reason = v.verify(msgs[2])  # msgs[1] deleted
+    assert not ok and reason == "chain_break"
+
+
+def test_replay_detected(chain):
+    s, msgs = chain
+    v = fresh(s)
+    v.verify(msgs[0])
+    v.verify(msgs[1])
+    assert v.verify(msgs[0]) == (False, "replay")
+
+
+def test_spoofed_device_rejected(tmp_path, chain):
+    s, msgs = chain
+    attacker = MetricsSigner(tmp_path / "evil.key", tmp_path / "evil.db", "site_x")
+    forged = attacker.sign_record(rec(1))
+    assert fresh(s).verify(forged) == (False, "invalid_signature")  # pinned key != attacker key
+    assert MetricsVerifier({}).verify(msgs[0]) == (False, "unknown_site")
+
+
+def test_store_and_forward_backlog(chain):
+    s, msgs = chain
+    assert s.backlog() == 5 and [m["seq"] for m in s.unpublished()] == [1, 2, 3, 4, 5]
+    s.mark_published(1)
+    assert s.backlog() == 4
+    assert len(s.all_records()) == 5
+
+
+def test_chain_resumes_after_restart(tmp_path):
+    s = MetricsSigner(tmp_path / "k.key", tmp_path / "c.db", "site_x")
+    a = s.sign_record(rec(1))
+    s2 = MetricsSigner(tmp_path / "k.key", tmp_path / "c.db", "site_x")
+    b = s2.sign_record(rec(2))
+    v = MetricsVerifier({"site_x": s.pubkey})
+    assert v.verify(a)[0] and v.verify(b)[0] and b["seq"] == 2
+
+
+def test_key_file_permissions(tmp_path):
+    k = load_or_create_key(tmp_path / "n.key")
+    assert stat.S_IMODE(os.stat(tmp_path / "n.key").st_mode) == 0o600
+    assert pubkey_hex(load_or_create_key(tmp_path / "n.key")) == pubkey_hex(k)
+
+
+def test_verifier_state_persistence(tmp_path, chain):
+    s, msgs = chain
+    reg = tmp_path / "reg.json"
+    reg.write_text(json.dumps({"site_x": s.pubkey}))
+    v = MetricsVerifier.from_files(reg, tmp_path / "state.json")
+    v.verify(msgs[0])
+    v.save_state(tmp_path / "state.json")
+    v2 = MetricsVerifier.from_files(reg, tmp_path / "state.json")
+    assert v2.verify(msgs[0]) == (False, "replay") and v2.verify(msgs[1]) == (True, "ok")

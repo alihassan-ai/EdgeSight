@@ -1,88 +1,88 @@
-"""Vehicle exposure calculation with homography speed estimation."""
+"""Vehicle exposure: homography (image px -> road-plane metres) speed estimate per track.
+
+speed    = ground-plane displacement of the bbox bottom-centre / elapsed time (over >= min_track_s)
+exposure = visibility_distance_m / speed   (seconds a driver can read the billboard)
+"""
+from __future__ import annotations
+
 import cv2
 import numpy as np
-from collections import defaultdict
-import time
+
+MAX_KMH = 200.0  # discard physically implausible estimates (ID switches)
+
+
+def homography_from_points(image_pts, world_pts):
+    src = np.float32(image_pts)
+    dst = np.float32(world_pts)
+    if len(src) == 4:
+        return cv2.getPerspectiveTransform(src, dst)
+    H, _ = cv2.findHomography(src, dst)
+    return H
+
+
+def to_world(H, pts) -> np.ndarray:
+    pts = np.asarray(pts, dtype=np.float32).reshape(-1, 1, 2)
+    return cv2.perspectiveTransform(pts, H).reshape(-1, 2)
+
 
 class VehicleExposure:
-    def __init__(self, homography_points=None, visibility_distance_m=10.0):
-        """
-        homography_points: list of 4 (image_point, world_point_meters) tuples
-        visibility_distance_m: distance billboard is visible to driver
-        """
+    def __init__(self, H=None, visibility_distance_m: float = 60.0, min_track_s: float = 0.5,
+                 history_s: float = 2.0):
+        self.H = H
         self.visibility_distance_m = visibility_distance_m
-        self.vehicle_positions = {}  # track_id -> [(timestamp, (x,y)), ...]
-        self.vehicle_speeds = {}  # track_id -> speed_mps
-        self.vehicle_exposures = {}  # track_id -> exposure_s
+        self.min_track_s = min_track_s
+        self.history_s = history_s
+        self.positions: dict[int, list] = {}
+        self.speeds: dict[int, float] = {}       # track -> m/s (latest estimate)
 
-        # Homography matrix (image -> world coords in meters)
-        self.H = None
-        if homography_points and len(homography_points) >= 4:
-            src_pts = np.float32([p[0] for p in homography_points[:4]])
-            dst_pts = np.float32([p[1] for p in homography_points[:4]])
-            self.H = cv2.getPerspectiveTransform(src_pts, dst_pts)
+    @staticmethod
+    def anchor(bbox, frame_wh=None, edge: int = 4):
+        """Ground anchor + mode. Default bottom-centre; when the box is cut by the frame border,
+        use the opposite (visible) edge so truncation is not mistaken for motion."""
+        x1, y1, x2, y2 = bbox[:4]
+        mx, my = "c", "b"
+        ax, ay = (x1 + x2) / 2, y2
+        if frame_wh is not None:
+            w, h = frame_wh
+            if y2 >= h - edge and y1 > edge:
+                ay, my = y1, "t"
+            elif y2 >= h - edge and y1 <= edge:
+                my = "x"                      # cut on both sides: unusable
+            if x1 <= edge < x2 < w - edge:
+                ax, mx = x2, "r"
+            elif x2 >= w - edge > x1 > edge:
+                ax, mx = x1, "l"
+            elif x1 <= edge and x2 >= w - edge:
+                mx = "x"
+        return (ax, ay), mx + my
 
-    def update_track(self, track_id, bbox, timestamp):
-        """Update vehicle track position and calculate speed."""
-        cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    def update_track(self, track_id, bbox, t: float, frame_wh=None) -> None:
+        if self.H is None:
+            return
+        pt, mode = self.anchor(bbox, frame_wh)
+        hist = self.positions.setdefault(track_id, [])
+        if "x" in mode:
+            return
+        if hist and hist[-1][2] != mode:   # anchor changed -> restart history (avoid fake jumps)
+            hist.clear()
+        hist.append((t, to_world(self.H, [pt])[0], mode))
+        hist[:] = [h for h in hist if t - h[0] <= self.history_s]
+        (t0, p0, _), (t1, p1, _) = hist[0], hist[-1]
+        if t1 - t0 >= self.min_track_s:
+            v = float(np.linalg.norm(p1 - p0) / (t1 - t0))
+            if v * 3.6 <= MAX_KMH:
+                self.speeds[track_id] = v
 
-        if track_id not in self.vehicle_positions:
-            self.vehicle_positions[track_id] = []
+    def window_metrics(self) -> dict:
+        moving = [v for v in self.speeds.values() if v > 0.5]
+        if not moving:
+            return {"avg_speed_kmh": 0.0, "driver_exposure_s": 0.0, "n": 0}
+        exposures = [self.visibility_distance_m / v for v in moving]
+        return {"avg_speed_kmh": float(np.mean(moving) * 3.6),
+                "driver_exposure_s": float(np.sum(exposures)), "n": len(moving)}
 
-        self.vehicle_positions[track_id].append((timestamp, (cx, cy)))
-
-        # Keep only recent positions (last 2s for speed calc)
-        self.vehicle_positions[track_id] = [
-            (t, p) for t, p in self.vehicle_positions[track_id]
-            if timestamp - t < 2.0
-        ]
-
-        # Calculate speed if we have homography and multiple positions
-        if self.H is not None and len(self.vehicle_positions[track_id]) >= 2:
-            positions = self.vehicle_positions[track_id]
-            t1, (x1, y1) = positions[0]
-            t2, (x2, y2) = positions[-1]
-
-            if t2 - t1 > 0.1:  # At least 100ms gap
-                # Transform to world coordinates
-                p1_world = cv2.perspectiveTransform(np.array([[[x1, y1]]], dtype=np.float32), self.H)[0][0]
-                p2_world = cv2.perspectiveTransform(np.array([[[x2, y2]]], dtype=np.float32), self.H)[0][0]
-
-                # Distance in meters
-                distance_m = np.linalg.norm(p2_world - p1_world)
-                time_s = t2 - t1
-                speed_mps = distance_m / time_s
-
-                self.vehicle_speeds[track_id] = speed_mps
-
-                # Exposure time = visibility_distance / speed
-                if speed_mps > 0.1:  # Avoid division by zero for stopped vehicles
-                    self.vehicle_exposures[track_id] = self.visibility_distance_m / speed_mps
-                else:
-                    self.vehicle_exposures[track_id] = 10.0  # Cap for stopped vehicles
-
-    def get_window_metrics(self):
-        """Get metrics for current window."""
-        if not self.vehicle_speeds:
-            return {
-                "vehicle_count": 0,
-                "avg_speed_kmh": 0.0,
-                "avg_exposure_s": 0.0,
-                "total_driver_exposure_s": 0.0
-            }
-
-        speeds_kmh = [v * 3.6 for v in self.vehicle_speeds.values()]
-        exposures_s = list(self.vehicle_exposures.values())
-
-        return {
-            "vehicle_count": len(self.vehicle_speeds),
-            "avg_speed_kmh": np.mean(speeds_kmh) if speeds_kmh else 0.0,
-            "avg_exposure_s": np.mean(exposures_s) if exposures_s else 0.0,
-            "total_driver_exposure_s": sum(exposures_s)
-        }
-
-    def reset_window(self):
-        """Reset for new window."""
-        self.vehicle_positions.clear()
-        self.vehicle_speeds.clear()
-        self.vehicle_exposures.clear()
+    def reset_window(self, now: float | None = None) -> None:
+        self.speeds.clear()
+        # keep positions of live tracks so speeds continue across windows; drop stale ones
+        if now is not None:
+            self.positions = {k: h for k, h in self.positions.items() if h and now - h[-1][0] <= self.history_s}
