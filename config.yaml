@@ -82,6 +82,7 @@ bandit:
 privacy:
   dp_epsilon: 1.0            # Laplace mechanism on published counts; "inf" disables noise
   dp_sensitivity: 1.0
+  clamp_nonnegative: false   # true = clamp noisy counts at 0 (biased for sparse counts; see dp_tradeoff.csv)
   seed: null
 
 fog:

@@ -39,7 +39,8 @@ class FogIngest:
         self.state_path = resolve(f["state_path"])
         self.verifier = MetricsVerifier.from_files(self.registry_path, self.state_path)
         p = cfg["privacy"]
-        self.dp = LaplaceMechanism(parse_epsilon(p["dp_epsilon"]), p["dp_sensitivity"], p.get("seed"))
+        self.dp = LaplaceMechanism(parse_epsilon(p["dp_epsilon"]), p["dp_sensitivity"], p.get("seed"),
+                                   clamp=p.get("clamp_nonnegative", False))
         self.stats = Counter()
         self.lock = threading.Lock()
         if write is None:
@@ -120,7 +121,7 @@ class FogIngest:
         pts = [
             Point("audience").tag("site_id", site).tag("epsilon", eps)
             .field("ots", ots).field("impressions", imp)
-            .field("attention_rate", round(min(1.0, imp / ots), 3) if ots else 0.0)
+            .field("attention_rate", round(min(1.0, max(0.0, imp / ots)), 3) if ots > 0 else 0.0)
             .field("avg_dwell_s", float(min(m["avg_dwell_s"], 60.0)))
             .field("verified", 1 if ok else 0).field("seq", m["seq"])
             .field("state", m.get("state", "active")).time(ts_ms, WritePrecision.MS),

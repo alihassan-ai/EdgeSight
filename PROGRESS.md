@@ -31,7 +31,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [x] A5 Federated forecaster (MAE: central 6.61, FedAvg non-IID 8.59, IID 6.59, FedAvg+finetune 5.90, local 5.40; 7.2 KB down+7.2 KB up per round) (Flower, 4 clients, FedAvg): centralized vs FedAvg vs local; IID vs non-IID; comm bytes
   - Out: results/fl_results.csv + plots (synthetic data, labeled). Fog hosts Flower server.
   - Run: `python -m benchmarks.fl_experiment`
-- [ ] A6 Differential privacy (Laplace, sens 1, config epsilon); utility curve ε∈{0.1,0.5,1,2,∞}
+- [x] A6 DP (Laplace, unbiased by default; ε=1: 0.96 people/window MAE, 6.2% aggregate err vs 32% if clamped; runtime change: python -m scripts.set_epsilon 0.5)
   - Out: results/dp_tradeoff.csv + plot; Grafana shows active ε. Run: `python -m benchmarks.dp_tradeoff`
 - [ ] A7 OTA: fog registry (HTTP) + MQTT announce; Ed25519 + SHA256; hot-swap; reject tampered/unsigned; Grafana "model version per site"
   - Run: `python -m tier2_fog.ota_publish --variant int8_320`
