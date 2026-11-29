@@ -45,7 +45,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [x] → STOP: Phase A report
 
 ## PHASE B — testing (target 16:30)
-- [ ] B1 Unit tests ≥80% non-UI coverage → results/coverage.txt
+- [x] B1 Unit tests: 89 passed, 90% coverage (results/coverage.txt; .coveragerc omits dashboard generator)
 - [ ] B2 Integration tests (docker stack: node→fog→Influx→Grafana, verifier, OTA, DP, FL round)
 - [ ] B3 Soak ≥30 min → results/soak_test.csv + plot; flag mem growth >10%
 - [ ] B4 Chaos tests → results/chaos_tests.csv

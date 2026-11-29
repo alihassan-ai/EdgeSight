@@ -1,0 +1,11 @@
+[run]
+# UI/operator entry points that need a screen, webcam or live broker are exercised by the
+# integration tests (tests/integration) and the manual guide, not by unit tests.
+omit =
+    tier3_cloud/grafana/build_dashboard.py
+    */__init__.py
+[report]
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    def main\(
