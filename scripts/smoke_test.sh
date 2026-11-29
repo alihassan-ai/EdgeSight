@@ -46,7 +46,7 @@ h=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/dashboards/
 [ "$h" = 401 ] && ok "anonymous Grafana access refused (401)" || bad "anonymous access returned $h"
 
 echo "[5] verifier"
-v=$(influx_val 'from(bucket:"billboard_metrics") |> range(start:-10m) |> filter(fn:(r)=>r._measurement=="integrity" and r._field=="count" and r.result=="verified" and r.site_id=="'$SITE'") |> group() |> sum()')
+v=$(influx_val 'from(bucket:"billboard_metrics") |> range(start:-10m) |> filter(fn:(r)=>r._measurement=="integrity" and r._field=="count" and r.outcome=="verified" and r.site_id=="'$SITE'") |> group() |> sum()')
 [ "${v:-0}" -gt 0 ] && ok "verified records for $SITE: $v" || bad "no verified records"
 
 [ -n "$STARTED" ] && wait $STARTED 2>/dev/null

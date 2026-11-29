@@ -13,7 +13,7 @@ import logging
 import math
 import threading
 import time
-from collections import Counter
+from collections import Counter, deque
 
 from influxdb_client import InfluxDBClient, Point, WritePrecision
 from influxdb_client.client.write_api import SYNCHRONOUS
@@ -49,7 +49,30 @@ class FogIngest:
             api = self.influx.write_api(write_options=SYNCHRONOUS)
             write = lambda pts: api.write(bucket=ic["bucket"], org=ic["org"], record=pts,  # noqa: E731
                                           write_precision=WritePrecision.MS)
-        self.write = write
+        self._raw_write = write
+        self.pending: deque = deque(maxlen=f.get("write_buffer_points", 200000))  # survives InfluxDB outages
+        self.write_failures = 0
+
+    # ------------------------------------------------------------------ resilient write
+    def write(self, points) -> None:
+        """Write to the TSDB; on failure keep points in a bounded buffer and retry on the next write."""
+        self.pending.extend(points)
+        self.flush_pending()
+
+    def flush_pending(self) -> bool:
+        if not self.pending:
+            return True
+        batch = list(self.pending)
+        try:
+            self._raw_write(batch)
+        except Exception as e:  # TSDB down: keep data, retry later
+            self.write_failures += 1
+            if self.write_failures % 20 == 1:
+                log.error("TSDB write failed (%s); buffering %d points", type(e).__name__, len(batch))
+            return False
+        for _ in range(len(batch)):
+            self.pending.popleft()
+        return True
 
     # ------------------------------------------------------------------ routing
     def handle(self, topic: str, payload: bytes) -> str:
@@ -62,7 +85,7 @@ class FogIngest:
     def _reject(self, site: str, reason: str, kind: str) -> str:
         log.warning("REJECT site=%s kind=%s reason=%s", site, kind, reason)
         try:
-            self.write([Point("integrity").tag("site_id", site[:32]).tag("result", "rejected")
+            self.write([Point("integrity").tag("site_id", site[:32]).tag("outcome", "rejected")
                         .tag("reason", reason.split(":")[0][:40]).tag("kind", kind).field("count", 1)])
         except Exception as e:  # influx down -> still reject
             log.error("influx write failed: %s", e)
@@ -139,7 +162,7 @@ class FogIngest:
                        .time(ts_ms, WritePrecision.MS))
         self.write(pts)
         latency_ms = (time.time() - m["ts"]) * 1000
-        self.write([Point("integrity").tag("site_id", site).tag("result", "verified" if ok else "accepted")
+        self.write([Point("integrity").tag("site_id", site).tag("outcome", "verified" if ok else "accepted")
                     .tag("reason", reason).tag("kind", "metrics").field("count", 1)
                     .field("e2e_latency_ms", round(latency_ms, 1)).field("seq", m["seq"])])
         if not ok:
@@ -175,7 +198,7 @@ class FogIngest:
 
     def _on_ota(self, site, e) -> str:
         log.info("OTA site=%s result=%s version=%s reason=%s", site, e["result"], e["version"], e.get("reason"))
-        self.write([Point("ota_events").tag("site_id", site).tag("result", e["result"])
+        self.write([Point("ota_events").tag("site_id", site).tag("outcome", e["result"])
                     .field("version", e["version"]).field("reason", e.get("reason", ""))
                     .field("active_version", e.get("active_version", "")).field("count", 1)])
         return "ota"
@@ -212,9 +235,14 @@ class FogIngest:
             self._control(json.dumps({"dp_epsilon": self.dp.label()}).encode())
         except Exception as e:
             log.error("influx not ready: %s", e)
+        last = time.time()
         while True:
-            time.sleep(30)
-            log.info("stats %s", dict(self.stats))
+            time.sleep(2)
+            with self.lock:
+                self.flush_pending()
+            if time.time() - last >= 30:
+                last = time.time()
+                log.info("stats %s pending=%d", dict(self.stats), len(self.pending))
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ def main():
     cfg = load_config()
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", required=True)
-    ap.add_argument("--server", default="127.0.0.1:8080")
+    ap.add_argument("--server", default="127.0.0.1:9091")
     a = ap.parse_args()
     train, test = site_data(a.site, cfg["fl"]["seed"])
     fl.client.start_client(server_address=a.server,

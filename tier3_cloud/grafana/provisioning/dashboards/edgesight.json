@@ -329,7 +329,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.kind == \"metrics\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/)\n  |> group(columns: [\"result\"]) |> sum() |> pivot(rowKey: [], columnKey: [\"result\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: now(), _value: float(v: if exists r.verified then r.verified else 0) /\n       float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0))}))",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.kind == \"metrics\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/)\n  |> group(columns: [\"outcome\"]) |> sum() |> pivot(rowKey: [], columnKey: [\"outcome\"], valueColumn: \"_value\")\n  |> map(fn: (r) => ({_time: now(), _value: float(v: if exists r.verified then r.verified else 0) /\n       float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0))}))",
      "refId": "A"
     }
    ],
@@ -796,7 +796,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.result == \"verified\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> sum()",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.outcome == \"verified\") |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> group() |> sum()",
      "refId": "A"
     }
    ],
@@ -846,7 +846,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.result != \"verified\") |> group() |> sum()",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.outcome != \"verified\") |> group() |> sum()",
      "refId": "A"
     }
    ],
@@ -1008,7 +1008,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.result != \"verified\") |> group(columns: [\"site_id\", \"reason\"]) |> sum() |> group() |> keep(columns: [\"site_id\", \"reason\", \"_value\"]) |> rename(columns: {_value: \"count\"})",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"integrity\" and r._field == \"count\" and r.outcome != \"verified\") |> group(columns: [\"site_id\", \"reason\"]) |> sum() |> group() |> keep(columns: [\"site_id\", \"reason\", \"_value\"]) |> rename(columns: {_value: \"count\"})",
      "refId": "A"
     }
    ],
@@ -1285,7 +1285,7 @@
       "type": "influxdb",
       "uid": "influxdb"
      },
-     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"ota_events\" and (r._field == \"version\" or r._field == \"reason\" or r._field == \"active_version\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> pivot(rowKey: [\"_time\", \"site_id\", \"result\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> group() |> sort(columns: [\"_time\"], desc: true) |> limit(n: 30) |> keep(columns: [\"_time\", \"site_id\", \"result\", \"version\", \"reason\", \"active_version\"])",
+     "query": "from(bucket: \"billboard_metrics\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"ota_events\" and (r._field == \"version\" or r._field == \"reason\" or r._field == \"active_version\")) |> filter(fn: (r) => r.site_id =~ /^${site:regex}$/) |> pivot(rowKey: [\"_time\", \"site_id\", \"outcome\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> group() |> sort(columns: [\"_time\"], desc: true) |> limit(n: 30) |> keep(columns: [\"_time\", \"site_id\", \"outcome\", \"version\", \"reason\", \"active_version\"])",
      "refId": "A"
     }
    ],
@@ -1299,7 +1299,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "result"
+       "options": "outcome"
       },
       "properties": [
        {

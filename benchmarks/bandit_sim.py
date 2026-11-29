@@ -1,66 +1,104 @@
 #!/usr/bin/env python3
-"""Simulate bandit vs round-robin."""
-import numpy as np
-import sys
+"""B8: adaptive-content simulation, 5 seeds (mean ± std).
+
+SIMULATED audience: each slot has a context (crowd 0 / 1-2 / 3+ x time of day). The probability that
+a creative earns an impression depends on the time of day (coffee mornings, phone afternoons, food
+evenings, sneaker nights) -- hidden from the policies. Policies compared on identical context streams:
+  contextual Thompson sampling (EdgeSight), context-free Thompson sampling, round-robin, oracle.
+Out: results/bandit_sim.csv (per seed + mean/std), results/bandit_curves.csv, results/plots/bandit_vs_rr.png
+"""
+from __future__ import annotations
+
 import csv
-import matplotlib.pyplot as plt
-sys.path.insert(0, '.')
-from tier1_node.bandit import ThompsonBandit
+import tempfile
+from pathlib import Path
 
-def simulate(n_slots=2000):
-    """Simulate audiences with hidden creative-specific attention probabilities."""
-    np.random.seed(42)
+import matplotlib
+import numpy as np
 
-    creatives = ["coffee", "phone", "sneaker", "food"]
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
 
-    # Hidden true probabilities (what we want to learn)
-    true_probs = {"coffee": 0.5, "phone": 0.7, "sneaker": 0.4, "food": 0.6}
+from common.config import ROOT  # noqa: E402
+from tier1_node.bandit import ThompsonBandit  # noqa: E402
 
-    # Bandit
-    bandit = ThompsonBandit(creatives, "tier1_node/bandit_sim.db", alpha_prior=1.0, beta_prior=1.0)
-    bandit_rewards = []
-    bandit_cumulative = []
+CREATIVES = ["coffee", "phone", "sneaker", "food"]
+BEST = {"morning": "coffee", "afternoon": "phone", "evening": "food", "night": "sneaker"}
+HOURS = {"morning": 9, "afternoon": 14, "evening": 19, "night": 23}
+N_SLOTS = 2000
+SEEDS = [0, 1, 2, 3, 4]
 
-    # Round-robin
-    rr_rewards = []
-    rr_cumulative = []
-    rr_idx = 0
 
-    for slot in range(n_slots):
-        # Bandit
-        selected, ctx = bandit.select(crowd_count=2, hour=14)
-        reward = 1 if np.random.rand() < true_probs[selected] else 0
-        bandit.update(selected, ctx, reward)
-        bandit_rewards.append(reward)
-        bandit_cumulative.append(sum(bandit_rewards))
+def p_impression(creative, tod, crowd):
+    base = 0.6 if BEST[tod] == creative else 0.25
+    return min(0.95, base * (0.6 if crowd == 0 else 1.0 if crowd <= 2 else 1.2))
 
-        # Round-robin
-        rr_creative = creatives[rr_idx % len(creatives)]
-        rr_reward = 1 if np.random.rand() < true_probs[rr_creative] else 0
-        rr_rewards.append(rr_reward)
-        rr_cumulative.append(sum(rr_rewards))
-        rr_idx += 1
 
-    # Save results
-    with open("results/bandit_sim.csv", "w", newline='') as f:
-        writer = csv.writer(f)
-        writer.writerow(["slot", "bandit_reward", "bandit_cumulative", "rr_reward", "rr_cumulative"])
-        for i in range(n_slots):
-            writer.writerow([i, bandit_rewards[i], bandit_cumulative[i], rr_rewards[i], rr_cumulative[i]])
+def run(seed):
+    rng = np.random.default_rng(seed)
+    tods = rng.choice(list(BEST), N_SLOTS)
+    crowds = rng.choice([0, 1, 2, 3, 5], N_SLOTS)
+    u = rng.random(N_SLOTS)  # common random numbers: same luck for every policy
+    with tempfile.TemporaryDirectory() as d:
+        ctx_ts = ThompsonBandit(CREATIVES, Path(d) / "a.db", seed=seed)
+        flat_ts = ThompsonBandit(CREATIVES, Path(d) / "b.db", seed=seed)
+        rewards = {k: np.zeros(N_SLOTS) for k in ("contextual_ts", "context_free_ts", "round_robin", "oracle")}
+        for i in range(N_SLOTS):
+            tod, crowd = tods[i], int(crowds[i])
+            c, ctx = ctx_ts.select(crowd, HOURS[tod])
+            r = int(u[i] < p_impression(c, tod, crowd))
+            ctx_ts.update(c, ctx, r)
+            rewards["contextual_ts"][i] = r
+            c, ctx = flat_ts.select(1, 12)  # one fixed context = no context information
+            r = int(u[i] < p_impression(c, tod, crowd))
+            flat_ts.update(c, ctx, r)
+            rewards["context_free_ts"][i] = r
+            rewards["round_robin"][i] = int(u[i] < p_impression(CREATIVES[i % 4], tod, crowd))
+            rewards["oracle"][i] = int(u[i] < p_impression(BEST[tod], tod, crowd))
+    return {k: np.cumsum(v) for k, v in rewards.items()}
 
-    # Plot
-    plt.figure(figsize=(10, 6))
-    plt.plot(bandit_cumulative, label="Thompson Sampling", linewidth=2)
-    plt.plot(rr_cumulative, label="Round-Robin", linewidth=2, linestyle='--')
-    plt.xlabel("Slot")
-    plt.ylabel("Cumulative Impressions")
-    plt.title("Bandit vs Round-Robin: Cumulative Attention")
-    plt.legend()
-    plt.grid(alpha=0.3)
-    plt.tight_layout()
-    plt.savefig("results/plots/bandit_vs_rr.png", dpi=150)
-    print(f"Bandit final: {bandit_cumulative[-1]}, RR final: {rr_cumulative[-1]}")
-    print(f"Bandit advantage: +{bandit_cumulative[-1] - rr_cumulative[-1]} impressions")
+
+def main():
+    runs = [run(s) for s in SEEDS]
+    pols = list(runs[0])
+    rows = []
+    for s, r in zip(SEEDS, runs):
+        rows.append({"seed": s, **{p: int(r[p][-1]) for p in pols}})
+    finals = {p: np.array([r[p][-1] for r in runs]) for p in pols}
+    rows.append({"seed": "mean", **{p: round(float(finals[p].mean()), 1) for p in pols}})
+    rows.append({"seed": "std", **{p: round(float(finals[p].std(ddof=1)), 1) for p in pols}})
+    gain = (finals["contextual_ts"] - finals["round_robin"]) / finals["round_robin"] * 100
+    rows.append({"seed": "gain_vs_rr_pct_mean", "contextual_ts": round(float(gain.mean()), 1)})
+    rows.append({"seed": "gain_vs_rr_pct_std", "contextual_ts": round(float(gain.std(ddof=1)), 1)})
+    with open(ROOT / "results" / "bandit_sim.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["seed"] + pols + ["n_slots", "data"])
+        w.writeheader()
+        for r in rows:
+            w.writerow({**r, "n_slots": N_SLOTS, "data": "simulated audience"})
+    with open(ROOT / "results" / "bandit_curves.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["slot"] + [f"{p}_{m}" for p in pols for m in ("mean", "std")])
+        for i in range(0, N_SLOTS, 10):
+            w.writerow([i] + [round(float(v), 2) for p in pols for v in
+                              (np.mean([r[p][i] for r in runs]), np.std([r[p][i] for r in runs], ddof=1))])
+    fig, ax = plt.subplots(figsize=(7, 4))
+    x = np.arange(N_SLOTS)
+    for p, col, ls in [("oracle", "k", ":"), ("contextual_ts", "#73BF69", "-"), ("context_free_ts", "#5794F2", "-"),
+                       ("round_robin", "#FF9830", "--")]:
+        m = np.mean([r[p] for r in runs], 0)
+        s = np.std([r[p] for r in runs], 0, ddof=1)
+        ax.plot(x, m, color=col, ls=ls, label=f"{p} ({finals[p].mean():.0f} ± {finals[p].std(ddof=1):.0f})")
+        ax.fill_between(x, m - s, m + s, color=col, alpha=0.2)
+    ax.set_xlabel("ad slot")
+    ax.set_ylabel("cumulative impressions")
+    ax.set_title(f"Adaptive creative selection, {len(SEEDS)} seeds (simulated audience)")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(ROOT / "results" / "plots" / "bandit_vs_rr.png", dpi=150)
+    for r in rows:
+        print(r)
+
 
 if __name__ == "__main__":
-    simulate()
+    main()

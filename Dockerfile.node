@@ -1,0 +1,14 @@
+# Headless EdgeSight billboard node (Tier 1) for constrained, Raspberry-Pi-4-class benchmarks:
+#   docker run --cpus=1.5 --memory=2g edgesight-node --site site_edge --source data/videos/street_b.mp4
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 libgl1 && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements-node.txt .
+RUN pip install --no-cache-dir -r requirements-node.txt && useradd --uid 10002 --create-home node
+COPY config.yaml .
+COPY common/ common/
+COPY tier1_node/ tier1_node/
+COPY models/onnx/ models/onnx/
+USER node
+ENTRYPOINT ["python", "-m", "tier1_node.run", "--headless"]

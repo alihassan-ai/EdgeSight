@@ -52,7 +52,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [ ] B5 Load test 8 sites, ≥1000 msgs, latency p50/95/99 → results/load_test.csv + plot
 - [ ] B6 Edge-constrained Docker (--cpus=1.5 --memory=2g) per variant → results/edge_constrained.csv
 - [ ] B7 Bandwidth raw H.264 vs metadata → results/bandwidth.csv
-- [ ] B8 Bandit 5 seeds mean±std → results/bandit_sim.csv
+- [x] B8 Bandit 5 seeds: contextual TS 1066±31 vs RR 674±25 (+58.2±2.3%), oracle 1203 (simulated audience)
 - [ ] → STOP: Phase B report (pass/fail table)
 
 ## PHASE C — security (target 17:30)

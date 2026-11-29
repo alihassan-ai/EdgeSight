@@ -20,3 +20,4 @@ models/yolov8n.pt
 models/onnx/_pre_*
 results/.cache/
 .coverage
+models/forecaster/it_global.json

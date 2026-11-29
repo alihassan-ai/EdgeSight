@@ -61,8 +61,9 @@ def main():
     ap.add_argument("--rounds", type=int, default=cfg["fl"]["rounds"])
     ap.add_argument("--clients", type=int, default=len(cfg["sites"]))
     ap.add_argument("--address", default=cfg["fog"]["flower"]["address"])
+    ap.add_argument("--out", default="models/forecaster/global.json")
     a = ap.parse_args()
-    serve(a.address, a.rounds, a.clients, resolve("models/forecaster/global.json"), cfg["fl"]["seed"], cfg["fl"]["hidden"])
+    serve(a.address, a.rounds, a.clients, resolve(a.out), cfg["fl"]["seed"], cfg["fl"]["hidden"])
 
 
 if __name__ == "__main__":

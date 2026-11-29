@@ -98,3 +98,24 @@ def test_dp_control_topic(fog):
     assert f.dp.epsilon == 0.5
     assert f.handle("edgesight/fog/control", b'{"dp_epsilon": -1}') == "rejected:bad_control"
     assert f.handle("edgesight/fog/control", b'{"dp_epsilon": "inf"}') == "control" and math.isinf(f.dp.epsilon)
+
+
+def test_tsdb_outage_buffers_and_recovers(tmp_path):
+    cfg = json.loads(json.dumps(load_config()))
+    signer = MetricsSigner(tmp_path / "k.key", tmp_path / "c.db", "site_b")
+    (tmp_path / "reg.json").write_text(json.dumps({"site_b": signer.pubkey}))
+    cfg["fog"]["key_registry"], cfg["fog"]["state_path"] = str(tmp_path / "reg.json"), str(tmp_path / "s.json")
+    store, down = [], {"v": True}
+
+    def w(pts):
+        if down["v"]:
+            raise ConnectionError("influx down")
+        store.extend(pts)
+
+    f = FogIngest(cfg, write=w)
+    for _ in range(3):
+        assert send(f, "metrics", signer.sign_record(metrics())) == "verified"
+    assert store == [] and len(f.pending) > 0
+    down["v"] = False
+    assert f.flush_pending() and len(f.pending) == 0
+    assert len([p for p in store if p._name == "audience"]) == 3

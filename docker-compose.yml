@@ -109,7 +109,7 @@ services:
     image: edgesight-fog:latest
     container_name: edgesight-flower
     command: ["python", "-m", "tier2_fog.fl_server"]
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["127.0.0.1:9091:8080"]   # host 9091 (8080 often taken)
     volumes: ["./models/forecaster:/app/models/forecaster"]
     profiles: ["fl"]
     deploy: {resources: {limits: {cpus: "1.0", memory: 512M}}}

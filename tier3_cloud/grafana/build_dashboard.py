@@ -104,7 +104,7 @@ def build():
     P.append(panel("stat", "Data verified", "Share of received metric records whose Ed25519 signature and hash chain "
                    "verified at the fog.", 20, y, 4, 4,
                    [tgt(f'''{B} |> filter(fn: (r) => r._measurement == "integrity" and r._field == "count" and r.kind == "metrics") {SITE}
-  |> group(columns: ["result"]) |> sum() |> pivot(rowKey: [], columnKey: ["result"], valueColumn: "_value")
+  |> group(columns: ["outcome"]) |> sum() |> pivot(rowKey: [], columnKey: ["outcome"], valueColumn: "_value")
   |> map(fn: (r) => ({{_time: now(), _value: float(v: if exists r.verified then r.verified else 0) /
        float(v: (if exists r.verified then r.verified else 0) + (if exists r.rejected then r.rejected else 0) + (if exists r.accepted then r.accepted else 0))}}))''')],
                    "percentunit", None, 1, thresholds=[{"color": COL["bad"], "value": None},
@@ -160,11 +160,11 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
     P.append(row("Integrity & Privacy — tamper-evident, differentially private", y)); y += 1
     P.append(panel("stat", "Records verified", "Signed records whose signature + hash chain checked out.", 0, y, 4, 5,
                    [tgt(f'{B} |> filter(fn: (r) => r._measurement == "integrity" and r._field == "count" and '
-                        f'r.result == "verified") {SITE} |> group() |> sum()')], "none", COL["ok"]))
+                        f'r.outcome == "verified") {SITE} |> group() |> sum()')], "none", COL["ok"]))
     P.append(panel("stat", "Messages rejected", "Rejected at the fog: bad signature, tampering, replay, schema or "
                    "size violations.", 4, y, 4, 5,
                    [tgt(f'{B} |> filter(fn: (r) => r._measurement == "integrity" and r._field == "count" and '
-                        f'r.result != "verified") |> group() |> sum()')], "none", None,
+                        f'r.outcome != "verified") |> group() |> sum()')], "none", None,
                    thresholds=[{"color": COL["ok"], "value": None}, {"color": COL["bad"], "value": 1}]))
     P.append(panel("stat", "Privacy budget ε (active)", "Laplace mechanism ε applied to every published count. "
                    "Smaller = more private, noisier. 'inf' = no noise.", 8, y, 4, 5,
@@ -178,7 +178,7 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
                         f'{SITE} |> group() |> quantile(q: 0.95)')], "ms", COL["neutral"], 0))
     P.append(panel("table", "Rejections by reason", "Why the fog rejected messages (security events).", 16, y, 8, 5,
                    [tgt(f'{B} |> filter(fn: (r) => r._measurement == "integrity" and r._field == "count" and '
-                        f'r.result != "verified") |> group(columns: ["site_id", "reason"]) |> sum() |> group()'
+                        f'r.outcome != "verified") |> group(columns: ["site_id", "reason"]) |> sum() |> group()'
                         f' |> keep(columns: ["site_id", "reason", "_value"]) |> rename(columns: {{_value: "count"}})')]))
     y += 5
     # ---------------------------------------------------------------- Edge Health & OTA
@@ -217,10 +217,10 @@ join(tables: {{a: j1, b: scans}}, on: ["creative"], method: "inner") |> group()'
                    12, y, 12, 7,
                    [tgt(f'{B} |> filter(fn: (r) => r._measurement == "ota_events" and (r._field == "version" or '
                         f'r._field == "reason" or r._field == "active_version")) {SITE} '
-                        f'|> pivot(rowKey: ["_time", "site_id", "result"], columnKey: ["_field"], valueColumn: "_value") '
+                        f'|> pivot(rowKey: ["_time", "site_id", "outcome"], columnKey: ["_field"], valueColumn: "_value") '
                         f'|> group() |> sort(columns: ["_time"], desc: true) |> limit(n: 30) '
-                        f'|> keep(columns: ["_time", "site_id", "result", "version", "reason", "active_version"])')],
-                   overrides=[{"matcher": {"id": "byName", "options": "result"},
+                        f'|> keep(columns: ["_time", "site_id", "outcome", "version", "reason", "active_version"])')],
+                   overrides=[{"matcher": {"id": "byName", "options": "outcome"},
                                "properties": [{"id": "custom.cellOptions", "value": {"type": "color-background"}},
                                               {"id": "mappings", "value": [{"type": "value", "options": {
                                                   "applied": {"color": COL["ok"]}, "rejected": {"color": COL["bad"]},
