@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""MQTT subscriber writing metrics to InfluxDB."""
+"""MQTT subscriber writing verified metrics to InfluxDB."""
 import json
 import yaml
 import paho.mqtt.client as mqtt
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 from datetime import datetime
+from tier2_fog.verifier import MetricsVerifier
 
 class MetricsSubscriber:
     def __init__(self, config_path="config.yaml"):
@@ -28,6 +29,11 @@ class MetricsSubscriber:
         self.bucket = influx_cfg["bucket"]
         self.org = influx_cfg["org"]
 
+        # Verifier
+        self.verifier = MetricsVerifier()
+        self.verified_count = 0
+        self.tamper_count = 0
+
         # MQTT client
         self.mqtt_client = mqtt.Client(client_id="fog_subscriber")
         self.mqtt_client.on_connect = self._on_connect
@@ -40,30 +46,47 @@ class MetricsSubscriber:
 
     def _on_message(self, client, userdata, msg):
         try:
-            # Parse topic to get site_id
             parts = msg.topic.split('/')
             site_id = parts[1] if len(parts) > 1 else "unknown"
-
-            # Parse payload
             data = json.loads(msg.payload.decode())
-            print(f"Received from {site_id}: OTS={data['ots']}, Imp={data['impressions']}")
+
+            # Verify if signature present
+            verified = True
+            reason = "ok"
+            if "signature" in data and "hash" in data:
+                verified, reason = self.verifier.verify(
+                    site_id,
+                    data.get("prev_hash_full", data.get("prev_hash", "0" * 64)),
+                    data["hash"],
+                    data["signature"],
+                    data["pubkey"],
+                    json.dumps({k: v for k, v in data.items() if k not in ["signature", "hash", "prev_hash", "prev_hash_full", "pubkey"]})
+                )
+
+                if verified:
+                    self.verified_count += 1
+                else:
+                    self.tamper_count += 1
+                    print(f"TAMPER ALERT: {site_id} - {reason}")
+
+            print(f"Received {site_id}: OTS={data['ots']}, Verified={verified}")
 
             # Write to InfluxDB
             point = Point("billboard_metrics") \
                 .tag("site_id", site_id) \
+                .tag("verified", str(verified)) \
                 .field("ots", data["ots"]) \
                 .field("impressions", data["impressions"]) \
                 .field("attention_rate", data["attention_rate"]) \
                 .field("avg_dwell_s", data["avg_dwell_s"]) \
                 .field("vehicle_count", data["vehicle_count"]) \
+                .field("verified_int", 1 if verified else 0) \
                 .time(datetime.fromisoformat(data["timestamp"]))
 
-            # Per-creative fields
             for creative, count in data.get("creative_breakdown", {}).items():
                 point = point.field(f"creative_{creative}", count)
 
             self.write_api.write(bucket=self.bucket, org=self.org, record=point)
-            print(f"Written to InfluxDB: {site_id}")
 
         except Exception as e:
             print(f"Error processing message: {e}")

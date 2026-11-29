@@ -1,0 +1,2 @@
+total_windows,published_before_outage,buffered,replayed_after,lost,loss_rate
+10,3,6,6,1,0.1
