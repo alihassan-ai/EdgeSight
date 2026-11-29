@@ -49,11 +49,11 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [x] B2 Integration tests (tests/integration, 5/5 pass: flow→Grafana, tamper/replay, DP ε change, OTA, Flower round on fog server) (docker stack: node→fog→Influx→Grafana, verifier, OTA, DP, FL round)
 - [x] B3 Soak 32 min, 3 sites: no mem flag (max +5.3%), 1060 msgs, 99.5% verified (rejects = deliberate integration attacks), 1 Influx read timeout (old fog) → fixed by write buffer
 - [x] B4 Chaos 7/7 pass (after fixes: fog buffer race, verifier-state-after-write, unique point timestamps)
-- [ ] B5 Load test 8 sites, ≥1000 msgs, latency p50/95/99 → results/load_test.csv + plot
-- [ ] B6 Edge-constrained Docker (--cpus=1.5 --memory=2g) per variant → results/edge_constrained.csv
-- [ ] B7 Bandwidth raw H.264 vs metadata → results/bandwidth.csv
+- [x] B5 Load 8 sites: 1306 msgs, 100% verified, 7.6 msg/s, p50/95/99 = 9.7/31.8/85.6 ms
+- [x] B6 Constrained Docker 1.5 CPU/2 GB unpaced: int8_320 35.6 FPS/132 MB, fp32_320 29.4/142 MB, fp32_640 8.6/266 MB
+- [x] B7 Bandwidth: metadata 0.81 MB/h vs H.264 100 MB/h (native) / 272 MB/h (720p30) → 124–338x
 - [x] B8 Bandit 5 seeds: contextual TS 1066±31 vs RR 674±25 (+58.2±2.3%), oracle 1203 (simulated audience)
-- [ ] → STOP: Phase B report (pass/fail table)
+- [x] → STOP: Phase B report (pass/fail table)
 
 ## PHASE C — security (target 17:30)
 - [ ] C1 Secrets in .env (+.env.example); history secret scan; rotate leaked

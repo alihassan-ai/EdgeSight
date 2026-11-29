@@ -1,0 +1,4 @@
+stream,bytes_per_s,mb_per_hour,kbit_per_s,measured_over_s,reduction_vs_metadata_x
+raw video H.264 768x432@12fps (native footage),27901.2,100.44,223.2,49.7,124.5
+"raw video H.264 1280x720@30fps (webcam-equivalent, upscaled)",75687.2,272.47,605.5,49.7,337.7
+"EdgeSight metadata uplink (MQTT; bandit: 12 msgs avg 215 B, metrics: 24 msgs avg 664 B, status: 25 msgs avg 336 B)",224.1,0.807,1.79,120,1.0

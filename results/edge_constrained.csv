@@ -1,0 +1,4 @@
+variant,cpus_limit,memory_limit_gb,duration_s,frames,fps,cpu_pct_mean,cpu_pct_max,ram_mb_mean,ram_mb_max,node_cpu_s,records_published,video,mode
+fp32_640,1.5,2,91.05,784,8.61,150.6,154.4,265.8,268.4,137.3,17,street_b.mp4 (768x432),unpaced (max sustainable FPS)
+fp32_320,1.5,2,91.02,2674,29.38,152.3,155.7,141.8,142.2,137.1,17,street_b.mp4 (768x432),unpaced (max sustainable FPS)
+int8_320,1.5,2,91.01,3242,35.62,145.5,153.9,131.7,132.9,137.1,17,street_b.mp4 (768x432),unpaced (max sustainable FPS)

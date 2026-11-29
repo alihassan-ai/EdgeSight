@@ -1,0 +1,2 @@
+sites,duration_s,messages,verified,verified_pct,throughput_msg_per_s,latency_p50_ms,latency_p95_ms,latency_p99_ms,latency_max_ms,publish_interval_s,note
+8,170,1306,1306,100.0,7.62,9.7,31.8,85.6,186.0,1,all processes on one laptop (i9-9980HK); latency = node window timestamp -> fog InfluxDB write
