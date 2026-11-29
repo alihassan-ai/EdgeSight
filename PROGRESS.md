@@ -63,9 +63,9 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [x] C5 schema + size + seq/ts replay protection (unit + chaos tests)
 - [x] C6 keys 600/700, gitignored, test_secrets_never_tracked; OTA signature mandatory
 - [x] C7 test_privacy.py (fs diff + imwrite blocked + payload checks) + live uplink test
-- [~] C8 bandit 0 H/M; pip-audit: fog image upgraded (flwr 1.45, cryptography 50, protobuf 6) — NEEDS redeploy+retest after Docker restart (disk-full incident); node protobuf/torch residual
+- [x] C8 bandit 0 H/M (42 low); pip-audit fog: 0 vulns after upgrade (flwr 1.45/cryptography 50/protobuf 6; 21/21 integration incl. cross-version FL round); residual: node protobuf<5 (mediapipe), host cryptography 44 (flwr 1.23), torch export-only
 - [x] C9 SECURITY.md
-- [ ] → STOP: Phase C report
+- [x] → STOP: Phase C report
 
 ## PHASE D — docs (target 18:00)
 - [ ] D1 TESTING_MANUAL.md
