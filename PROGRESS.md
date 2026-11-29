@@ -1,19 +1,19 @@
 # EdgeSight Progress
 
 ## Done
-- ✓ Environment check: macOS 15.7.9, Python 3.12.7, Docker 28.1.1 running, ffmpeg 8.0.1
-- ✓ Identified reuse code:
-  - a3: 02_ptq_quantization.py, 03_qat_quantization.py, 04_unstructured_pruning.py, 05_structured_pruning.py, 08_export_onnx.py
-  - a4: 03_run_distillation.py, 08_export_onnx.py, 04_run_nas.py
+- ✓ Environment: macOS 15.7.9, Python 3.12.7, Docker 28.1.1, ffmpeg 8.0.1
+- ✓ Reuse code identified: a3 (PTQ/QAT/pruning/ONNX), a4 (distillation/ONNX/NAS)
+- ✓ M1: config.yaml, requirements.txt, docker-compose.yml, Mosquitto+InfluxDB+Grafana running
 
 ## Files Created
-- PROGRESS.md
+PROGRESS.md, config.yaml, requirements.txt, docker-compose.yml, tier2_fog/mosquitto/mosquitto.conf, tier3_cloud/grafana/provisioning/datasources/influxdb.yml
 
 ## How to Run
-(pending M1)
+docker-compose up -d
+Grafana: http://localhost:3000 (admin/admin), InfluxDB: http://localhost:8086, MQTT: localhost:1883
 
 ## Issues
 None
 
 ## Next Step
-M1: Create config.yaml, requirements.txt, docker-compose.yml with Mosquitto+InfluxDB+Grafana
+M2: Billboard display (fullscreen, 4 ad creatives, rotation)
