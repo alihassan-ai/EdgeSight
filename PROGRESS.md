@@ -46,9 +46,9 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 
 ## PHASE B — testing (target 16:30)
 - [x] B1 Unit tests: 89 passed, 90% coverage (results/coverage.txt; .coveragerc omits dashboard generator)
-- [ ] B2 Integration tests (docker stack: node→fog→Influx→Grafana, verifier, OTA, DP, FL round)
-- [ ] B3 Soak ≥30 min → results/soak_test.csv + plot; flag mem growth >10%
-- [ ] B4 Chaos tests → results/chaos_tests.csv
+- [x] B2 Integration tests (tests/integration, 5/5 pass: flow→Grafana, tamper/replay, DP ε change, OTA, Flower round on fog server) (docker stack: node→fog→Influx→Grafana, verifier, OTA, DP, FL round)
+- [x] B3 Soak 32 min, 3 sites: no mem flag (max +5.3%), 1060 msgs, 99.5% verified (rejects = deliberate integration attacks), 1 Influx read timeout (old fog) → fixed by write buffer
+- [x] B4 Chaos 7/7 pass (after fixes: fog buffer race, verifier-state-after-write, unique point timestamps)
 - [ ] B5 Load test 8 sites, ≥1000 msgs, latency p50/95/99 → results/load_test.csv + plot
 - [ ] B6 Edge-constrained Docker (--cpus=1.5 --memory=2g) per variant → results/edge_constrained.csv
 - [ ] B7 Bandwidth raw H.264 vs metadata → results/bandwidth.csv
@@ -77,6 +77,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - `make demo` / `make stop` · Grafana http://localhost:3000 · smoke: `bash scripts/smoke_test.sh`
 
 ## Notes for report
+- Chaos testing found 3 real fog bugs (B4): IndexError race in write buffer, verifier state saved before write (lost redelivery), buffered points without timestamps overwrote each other in InfluxDB. All fixed + rerun.
 - Attention backend switched to MediaPipe full-range face detection + keypoint head pose (FaceMesh found faces in 6/183 street_c frames vs 81 faces/58 frames).
 - Fog DP unbiased (no clamp); per-minute impressions panel can go negative at ε<∞ — expected.
 - Test scans (3) were written to live Influx during A10 dev.

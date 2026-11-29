@@ -42,7 +42,7 @@ class FogIngest:
         self.dp = LaplaceMechanism(parse_epsilon(p["dp_epsilon"]), p["dp_sensitivity"], p.get("seed"),
                                    clamp=p.get("clamp_nonnegative", False))
         self.stats = Counter()
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         if write is None:
             ic = cfg["influxdb"]
             self.influx = InfluxDBClient(url=ic["url"], token=ic["token"], org=ic["org"], timeout=10_000)
@@ -52,27 +52,35 @@ class FogIngest:
         self._raw_write = write
         self.pending: deque = deque(maxlen=f.get("write_buffer_points", 200000))  # survives InfluxDB outages
         self.write_failures = 0
+        self._last_ms = 0
 
     # ------------------------------------------------------------------ resilient write
     def write(self, points) -> None:
         """Write to the TSDB; on failure keep points in a bounded buffer and retry on the next write."""
-        self.pending.extend(points)
-        self.flush_pending()
+        with self.lock:
+            for p in points:  # stamp at receive time: buffered points must not collapse onto one flush time
+                if p._time is None:
+                    ms = max(int(time.time() * 1000), self._last_ms + 1)
+                    self._last_ms = ms
+                    p.time(ms, WritePrecision.MS)
+            self.pending.extend(points)
+            self.flush_pending()
 
     def flush_pending(self) -> bool:
-        if not self.pending:
+        with self.lock:
+            if not self.pending:
+                return True
+            batch, self.pending = self.pending, deque(maxlen=self.pending.maxlen)
+            try:
+                self._raw_write(list(batch))
+            except Exception as e:  # TSDB down: keep data (oldest first), retry later
+                batch.extend(self.pending)
+                self.pending = batch
+                self.write_failures += 1
+                if self.write_failures % 20 == 1:
+                    log.error("TSDB write failed (%s); buffering %d points", type(e).__name__, len(batch))
+                return False
             return True
-        batch = list(self.pending)
-        try:
-            self._raw_write(batch)
-        except Exception as e:  # TSDB down: keep data, retry later
-            self.write_failures += 1
-            if self.write_failures % 20 == 1:
-                log.error("TSDB write failed (%s); buffering %d points", type(e).__name__, len(batch))
-            return False
-        for _ in range(len(batch)):
-            self.pending.popleft()
-        return True
 
     # ------------------------------------------------------------------ routing
     def handle(self, topic: str, payload: bytes) -> str:
@@ -136,7 +144,6 @@ class FogIngest:
         ok, reason = self.verifier.verify(m)
         if not ok and reason != "chain_break":
             return self._reject(site, reason, "metrics")
-        self.verifier.save_state(self.state_path)
         ts_ms = int(m["ts"] * 1000)
         dp = self.dp
         ots, imp = dp.noisy_count(m["ots"]), dp.noisy_count(m["impressions"])
@@ -165,6 +172,7 @@ class FogIngest:
         self.write([Point("integrity").tag("site_id", site).tag("outcome", "verified" if ok else "accepted")
                     .tag("reason", reason).tag("kind", "metrics").field("count", 1)
                     .field("e2e_latency_ms", round(latency_ms, 1)).field("seq", m["seq"])])
+        self.verifier.save_state(self.state_path)  # after write: a crash before this re-accepts the redelivery
         if not ok:
             log.warning("CHAIN BREAK site=%s seq=%s (record authentic, predecessor missing)", site, m["seq"])
         return "verified" if ok else "chain_break"
@@ -231,10 +239,8 @@ class FogIngest:
         c.on_connect, c.on_message = on_connect, on_message
         connect(c, self.cfg)
         c.loop_start()
-        try:
+        with self.lock:
             self._control(json.dumps({"dp_epsilon": self.dp.label()}).encode())
-        except Exception as e:
-            log.error("influx not ready: %s", e)
         last = time.time()
         while True:
             time.sleep(2)

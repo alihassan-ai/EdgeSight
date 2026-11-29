@@ -144,8 +144,7 @@ def delete_record(c):
     since = time.time()
     subprocess.run([sys.executable, "-m", "scripts.provision", "--sites", "site_chaos"], cwd=ROOT,
                    capture_output=True)
-    tmp = ROOT / "data" / "chaos"
-    shutil.rmtree(tmp, ignore_errors=True)
+    tmp = ROOT / "data" / "chaos"  # chain persists across runs so seq keeps increasing
     s = MetricsSigner(ROOT / "keys" / "nodes" / "site_chaos.key", tmp / "chain.db", "site_chaos")
     base = {"v": 1, "window_s": 5.0, "ots": 1, "impressions": 0, "attention_rate": 0.0, "avg_dwell_s": 0.0,
             "vehicle_count": 0, "creative_breakdown": {}}
@@ -179,6 +178,29 @@ def disconnect_video():
 
 
 def main():
+    only = sys.argv[1:]  # optional substrings: run a subset and merge into the existing CSV
+    if only:
+        out = ROOT / "results" / "chaos_tests.csv"
+        old = list(csv.DictReader(open(out))) if out.exists() else []
+        rows = []
+        for name, ctr in [("kill+restart MQTT broker (mosquitto)", "edgesight-mosquitto"),
+                          ("kill+restart fog ingest subscriber", "edgesight-fog"),
+                          ("kill+restart InfluxDB", "edgesight-influxdb")]:
+            if any(o in name for o in only):
+                rows.append(infra(name, ctr))
+        c = admin_client()
+        for fn, key in ((corrupt, "corrupt"), (replay, "replay"), (delete_record, "delete")):
+            if key in only:
+                rows.append(fn(c))
+        new = {r["test"]: r for r in rows}
+        merged = [new.pop(r["test"], r) for r in old] + list(new.values())
+        with open(out, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(merged[0]))
+            w.writeheader()
+            w.writerows(merged)
+        for r in rows:
+            print(r)
+        return
     rows = []
     for name, ctr in [("kill+restart MQTT broker (mosquitto)", "edgesight-mosquitto"),
                       ("kill+restart fog ingest subscriber", "edgesight-fog"),

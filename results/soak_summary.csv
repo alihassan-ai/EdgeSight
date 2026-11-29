@@ -1,0 +1,13 @@
+process,samples,alive_all_samples,rss_first5min_mb,rss_last5min_mb,rss_growth_pct,flag_mem_growth_gt10pct,cpu_mean_pct,fps_mean
+site_b,59,True,302.5,308.9,2.1,False,64.5,11.42
+site_c,59,True,298.8,310.4,3.9,False,55.5,11.39
+site_traffic,59,True,229.0,241.0,5.3,False,63.8,11.82
+container:flower-it,7,False,47.9,47.9,0.0,False,1.9,
+container:fog,59,True,47.9,48.3,0.9,False,0.5,
+container:grafana,59,True,124.2,124.1,-0.0,False,0.2,
+container:influxdb,59,True,150.3,157.9,5.1,False,1.1,
+container:mosquitto,59,True,1.2,1.3,2.4,False,0.1,
+container:ota,59,True,36.4,38.4,5.6,False,0.2,
+container:pricing,59,True,42.8,42.8,0.0,False,0.0,
+container:qr,59,True,55.1,55.1,0.0,False,0.2,
+SYSTEM,59,,,,,,,msgs=1060; verified_pct_mean=99.51; rejected=6; new_error_lines=3
