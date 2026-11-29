@@ -1,0 +1,9 @@
+Model Name,Target Dataset,Test Accuracy (%),Model Size (MB),Compression vs Teacher,Total Parameters,Trainable Parameters,Batch Latency (ms),Latency per Sample (ms),Throughput (samples/s),Peak Memory (MB)
+Teacher ResNet-50,CIFAR100,1.25,90.73,1.00x,23705252,23705252,489.71,15.303,65.3,1390.07
+Baseline MobileNetV2,CIFAR100,1.88,9.21,9.86x,2351972,2351972,47.17,1.474,678.5,1425.53
+Distilled MobileNetV2,CIFAR100,1.25,9.21,9.86x,2351972,2351972,136.76,4.274,234.0,1454.64
+Baseline SqueezeNet,CIFAR100,1.25,2.97,30.54x,773796,773796,108.31,3.385,295.5,1482.87
+Distilled SqueezeNet,CIFAR100,0.62,2.97,30.54x,773796,773796,91.24,2.851,350.7,1498.89
+Baseline EfficientNet-Lite0,CIFAR100,1.25,13.61,6.67x,3499108,3499108,242.8,7.588,131.8,1517.34
+Distilled EfficientNet-Lite0,CIFAR100,1.25,13.61,6.67x,3499108,3499108,219.42,6.857,145.8,1517.98
+NAS Discovered Model,CIFAR10,17.5,0.4,227.62x,101306,101306,16.45,0.514,1945.4,1518.69
