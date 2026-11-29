@@ -1,0 +1,21 @@
+method,data,site,test_mae,comm_bytes_total,rounds,notes,data_source,model_params_bytes
+centralized,pooled,site_a,5.2111,31680,,raw hourly counts uploaded,synthetic,644
+centralized,pooled,site_b,7.4069,31680,,raw hourly counts uploaded,synthetic,644
+centralized,pooled,site_c,5.276,31680,,raw hourly counts uploaded,synthetic,644
+centralized,pooled,site_traffic,8.5615,31680,,raw hourly counts uploaded,synthetic,644
+local_only,own,site_a,4.215,0,,mean MAE on other sites' test = 17.48,synthetic,644
+local_only,own,site_b,5.5554,0,,mean MAE on other sites' test = 19.16,synthetic,644
+local_only,own,site_c,4.5764,0,,mean MAE on other sites' test = 20.49,synthetic,644
+local_only,own,site_traffic,7.2314,0,,mean MAE on other sites' test = 12.96,synthetic,644
+fedavg,non_iid,site_a,5.1353,288000,20,"wall 1.9s, 4 clients",synthetic,644
+fedavg,non_iid,site_b,10.5565,288000,20,"wall 1.9s, 4 clients",synthetic,644
+fedavg,non_iid,site_c,6.5446,288000,20,"wall 1.9s, 4 clients",synthetic,644
+fedavg,non_iid,site_traffic,12.1179,288000,20,"wall 1.9s, 4 clients",synthetic,644
+fedavg_finetune,non_iid,site_a,4.246,288000,20,global model + 4 local epochs,synthetic,644
+fedavg_finetune,non_iid,site_b,6.5509,288000,20,global model + 4 local epochs,synthetic,644
+fedavg_finetune,non_iid,site_c,4.9124,288000,20,global model + 4 local epochs,synthetic,644
+fedavg_finetune,non_iid,site_traffic,7.8777,288000,20,global model + 4 local epochs,synthetic,644
+fedavg,iid,site_a,4.7511,288000,20,"wall 2.0s, 4 clients",synthetic,644
+fedavg,iid,site_b,8.1613,288000,20,"wall 2.0s, 4 clients",synthetic,644
+fedavg,iid,site_c,5.2411,288000,20,"wall 2.0s, 4 clients",synthetic,644
+fedavg,iid,site_traffic,8.1998,288000,20,"wall 2.0s, 4 clients",synthetic,644

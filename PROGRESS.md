@@ -28,7 +28,7 @@ Legend: [ ] todo · [~] in progress · [x] done (verified) · [!] limitation rec
 - [x] A4 Detector compression (int8_320: 3.52 MB, 13.5 ms, 81% agreement; fp32_320 84%; see CSV): YOLOv8n ONNX FP32@640, FP32@320, INT8@320; agreement/latency/FPS/size
   - Out: results/detector_compression.csv, results/plots/detector_tradeoff.png; config detector.variant; pytest
   - Run: `python -m models.export_detectors && python -m benchmarks.detector_compression`
-- [ ] A5 Federated forecaster (Flower, 4 clients, FedAvg): centralized vs FedAvg vs local; IID vs non-IID; comm bytes
+- [x] A5 Federated forecaster (MAE: central 6.61, FedAvg non-IID 8.59, IID 6.59, FedAvg+finetune 5.90, local 5.40; 7.2 KB down+7.2 KB up per round) (Flower, 4 clients, FedAvg): centralized vs FedAvg vs local; IID vs non-IID; comm bytes
   - Out: results/fl_results.csv + plots (synthetic data, labeled). Fog hosts Flower server.
   - Run: `python -m benchmarks.fl_experiment`
 - [ ] A6 Differential privacy (Laplace, sens 1, config epsilon); utility curve ε∈{0.1,0.5,1,2,∞}
