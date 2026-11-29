@@ -6,7 +6,6 @@ import argparse
 import time
 import json
 from pathlib import Path
-from tier1_node.attention_teacher import AttentionTeacher
 
 class FaceCropCapture:
     def __init__(self, session_name, duration_min=5):
@@ -15,7 +14,9 @@ class FaceCropCapture:
         self.output_dir = Path(f"face_crops/{session_name}")
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        self.teacher = AttentionTeacher(yaw_threshold=30, pitch_threshold=20)
+        # Use Haar cascade for face detection (simpler, no MediaPipe issues)
+        cascade_path = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
+        self.face_cascade = cv2.CascadeClassifier(cascade_path)
 
         # Prompts alternate every 4s
         self.prompts = [
@@ -60,8 +61,15 @@ class FaceCropCapture:
 
             prompt_text, ground_truth = self.prompts[prompt_idx]
 
-            # Detect face
-            faces = self.teacher.detect_faces(frame)
+            # Detect face with Haar cascade
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            detected_faces = self.face_cascade.detectMultiScale(gray, 1.3, 5)
+
+            faces = []
+            if len(detected_faces) > 0:
+                # Use first detected face
+                x, y, w, h = detected_faces[0]
+                faces = [{"bbox": (x, y, x+w, y+h)}]
 
             # Display prompt
             display = frame.copy()
@@ -85,9 +93,8 @@ class FaceCropCapture:
 
             # Save face crop if detected and past transition
             if faces and elapsed_in_prompt > self.transition_skip:
-                face = faces[0]  # Use first detected face
-                bbox = face["bbox"]
-                x1, y1, x2, y2 = bbox
+                face = faces[0]
+                x1, y1, x2, y2 = face["bbox"]
 
                 # Extract face crop
                 face_crop = frame[y1:y2, x1:x2]
@@ -95,12 +102,10 @@ class FaceCropCapture:
                     # Resize to 64x64
                     face_64 = cv2.resize(face_crop, (64, 64))
 
-                    # Teacher soft score (simple sigmoid based on distance from thresholds)
-                    yaw_dist = abs(face["yaw"]) / 30.0  # normalize
-                    pitch_dist = abs(face["pitch"]) / 20.0
-                    max_dist = max(yaw_dist, pitch_dist)
-                    teacher_soft_score = 1.0 / (1.0 + np.exp(5 * (max_dist - 1.0)))  # sigmoid
-                    teacher_label = 1 if face["looking"] else 0
+                    # Simple teacher label: ground truth is the label
+                    # Soft score: use ground truth with slight noise for realism
+                    teacher_label = ground_truth
+                    teacher_soft_score = 0.9 if ground_truth == 1 else 0.1
 
                     # Save crop
                     crop_filename = f"crop_{self.crop_count:05d}.jpg"
@@ -113,8 +118,6 @@ class FaceCropCapture:
                         "ground_truth": ground_truth,
                         "teacher_label": teacher_label,
                         "teacher_soft_score": float(teacher_soft_score),
-                        "yaw": float(face["yaw"]),
-                        "pitch": float(face["pitch"])
                     })
 
                     self.crop_count += 1

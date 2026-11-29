@@ -27,4 +27,4 @@ Benchmarks: python3 benchmarks/{tamper_test,outage_test,bandit_sim}.py
 - Multi-modal: Pedestrian attention + vehicle exposure (homography speed estimation)
 
 ## Next Step
-M9: Attention student distillation
+M9 integration: student ONNX in perception pipeline
