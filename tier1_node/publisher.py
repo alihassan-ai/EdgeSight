@@ -1,6 +1,7 @@
 """MQTT publisher for metrics with store-and-forward."""
 import json
 import paho.mqtt.client as mqtt
+import time
 
 class MetricsPublisher:
     def __init__(self, broker, port, site_id):
@@ -13,6 +14,9 @@ class MetricsPublisher:
 
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
+        self.client.on_publish = self._on_publish
+
+        self.pending_mid = set()  # Track message IDs awaiting confirmation
 
         try:
             self.client.connect(broker, port, keepalive=60)
@@ -31,25 +35,43 @@ class MetricsPublisher:
         self.connected = False
         print("MQTT disconnected")
 
-    def publish(self, metrics, is_replay=False):
-        """Publish metrics as JSON."""
-        if not self.connected:
+    def _on_publish(self, client, userdata, mid):
+        """Called when message is confirmed published."""
+        self.pending_mid.discard(mid)
+
+    def publish(self, metrics, is_replay=False, timeout=2.0):
+        """Publish metrics with confirmation."""
+        # Must be connected
+        if not self.client.is_connected():
             if not is_replay:
                 self.buffered_count += 1
             return False
 
         payload = json.dumps(metrics)
-        result = self.client.publish(self.topic, payload, qos=1)
+        msg_info = self.client.publish(self.topic, payload, qos=1)
 
-        if result.rc == mqtt.MQTT_ERR_SUCCESS and is_replay:
+        # Wait for confirmation
+        self.pending_mid.add(msg_info.mid)
+        start = time.time()
+        while msg_info.mid in self.pending_mid and (time.time() - start) < timeout:
+            time.sleep(0.01)
+
+        # Check if confirmed
+        confirmed = msg_info.mid not in self.pending_mid
+
+        if not confirmed:
+            if not is_replay:
+                self.buffered_count += 1
+            return False
+
+        if is_replay:
             self.replayed_count += 1
 
-        return result.rc == mqtt.MQTT_ERR_SUCCESS
+        return True
 
     def get_stats(self):
         return {"buffered": self.buffered_count, "replayed": self.replayed_count}
 
     def disconnect(self):
-        if self.connected:
-            self.client.loop_stop()
-            self.client.disconnect()
+        self.client.loop_stop()
+        self.client.disconnect()
