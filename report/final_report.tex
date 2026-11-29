@@ -1,0 +1,339 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{EdgeSight: A Privacy-Preserving, Self-Optimizing\\
+Edge-AI Platform for Physical Billboard Audience Analytics}
+
+\author{
+\IEEEauthorblockN{[Your Name] (22i-0541), [Partner 2], [Partner 3]}
+\IEEEauthorblockA{FAST School of Computing, National University of Computer and Emerging Sciences, Islamabad, Pakistan\\
+Course Project (Development Track) --- Edge Computing \& Intelligent Systems, Fall 2026\\
+Code: \url{https://github.com/alihassan-ai/EdgeSight}}
+}
+
+\maketitle
+
+\begin{abstract}
+Online advertising reports impressions and attention for every campaign, whereas physical billboards report almost nothing. We present \emph{EdgeSight}, an edge-native, four-tier (sensor--node--fog--cloud) system that turns a screen and a camera into a measurable, self-optimizing advertising channel without any video frame leaving the device. A CPU-only billboard node runs a compressed YOLOv8n detector (INT8, 3.52\,MB), an IoU tracker and head-pose attention estimation to compute people passing (OTS), impressions, dwell time and vehicle exposure; a Thompson-sampling bandit chooses each ad slot. Every 5-s record is Ed25519-signed and SHA-256 hash-chained, stored locally and forwarded over TLS-secured MQTT; the fog verifies records against pinned device keys, rejects tampering and replays, and adds Laplace noise before data reach the cloud dashboard. The system also implements signed over-the-air (OTA) model updates, PIR-driven duty cycling, health monitoring, QR attribution and a Flower-based federated audience forecaster with a slot-pricing advisor. On an Intel i9 laptop and in a Raspberry-Pi-class container (1.5 CPUs, 2\,GB), the full node pipeline runs at 35.6\,FPS with INT8; the uplink is 0.81\,MB/h instead of 100--272\,MB/h of H.264 video; eight concurrent sites deliver 1306 signed records with 100\,\% verification and 31.8\,ms p95 latency; and broker, fog and database crashes lose no records. We report negative results honestly: plain FedAvg underperforms local training on non-IID sites, and our traffic footage only supports parking-lot speeds.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Edge computing, fog computing, edge AI, model quantization, federated learning, differential privacy, MQTT, OTA, out-of-home advertising.
+\end{IEEEkeywords}
+
+%=====================================================
+\section{Introduction}
+%=====================================================
+Digital advertising is measurable by design, while out-of-home (OOH) media such as billboards are priced from traffic estimates and surveys rather than observed attention. Measuring attention requires a camera, and the camera feed is exactly what should \emph{not} be sent to the cloud: streaming video from many roadside sites is expensive, fragile on unreliable links, and captures identifiable people. This makes billboard analytics a natural edge-computing problem: intelligence moves to the data source and only insights leave it~\cite{shi2016edge,satya2017emergence}.
+
+EdgeSight (Development track) contributes:
+\begin{itemize}
+\item an on-device perception pipeline that converts video into OTS, impressions, attention rate, dwell time, per-creative attribution and vehicle exposure, with a CPU-only ONNX detector compressed from FP32@640 to INT8@320;
+\item a self-optimizing billboard using contextual Thompson sampling;
+\item \emph{proof-of-attention}: Ed25519-signed, hash-chained records with store-and-forward, verified at the fog against pinned device keys;
+\item privacy by design: no frames or crops leave the node, fog-side differential privacy, and federated learning of an audience forecaster;
+\item an edge MLOps loop: Docker deployment, signed OTA hot-swap, health alerts, PIR duty cycling, CI;
+\item a systematic, reproducible evaluation (compression, constrained hardware, bandwidth, scalability, chaos, soak, energy, privacy) where every number is produced by a script into \texttt{results/*.csv}.
+\end{itemize}
+
+%=====================================================
+\section{Related Work}
+%=====================================================
+\textbf{Edge and fog computing.} Edge computing reduces latency and bandwidth and keeps data local~\cite{shi2016edge,satya2017emergence}; fog computing adds an intermediate layer between devices and cloud~\cite{bonomi2012fog,buyya2019fog}, formalized by OpenFog~\cite{openfog2017} and ETSI MEC~\cite{etsimec}. EdgeSight maps its tiers onto these models.
+
+\textbf{Efficient inference.} Quantization~\cite{jacob2018quant}, pruning~\cite{han2016deep}, distillation~\cite{hinton2015kd}, efficient architectures~\cite{howard2017mobilenets} and NAS~\cite{zoph2017nas} make deep models deployable on constrained devices, down to microcontrollers~\cite{warden2019tinyml}. We apply static post-training INT8 quantization and input-resolution scaling to YOLOv8n~\cite{yolov8}.
+
+\textbf{Collaborative and private learning.} FedAvg~\cite{mcmahan2017fedavg} trains shared models without centralizing data and is known to degrade on non-IID clients~\cite{li2020fedprox}; Flower~\cite{beutel2020flower} provides the framework we use. Differential privacy~\cite{dwork2006dp} bounds what released statistics reveal about individuals.
+
+\textbf{Perception and decisions.} We use single-stage detection~\cite{yolov8}, tracking-by-detection in the spirit of SORT/ByteTrack~\cite{zhang2022bytetrack}, MediaPipe face pipelines~\cite{lugaresi2019mediapipe}, and Thompson sampling~\cite{chapelle2011thompson}. Commercial OOH audience measurement is estimate-based and centralized; to our knowledge no course-scale system combines on-device attention measurement, adaptive content, verifiable records and privacy-preserving collaborative learning.
+
+%=====================================================
+\section{System Architecture}
+%=====================================================
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  tier/.style={draw, rounded corners, thick, text width=3.6cm, minimum height=4.9cm,
+               align=left, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Latex}, thick}]
+\node[tier, fill=gray!10] (t0) {\textbf{Tier 0: Sensor}\\(ESP32 sketch + Wokwi; Python stub)\\[3pt]
+$\bullet$ PIR motion, LDR light\\ $\bullet$ MQTT over TLS (8883)\\ $\bullet$ MCU light-sleep, wake on PIR\\ $\bullet$ ACL: may write only\\ \quad \texttt{edgesight/<site>/tier0}};
+\node[tier, fill=blue!8, right=0.5cm of t0] (t1) {\textbf{Tier 1: Billboard node}\\(laptop; Docker 1.5\,CPU/2\,GB)\\[3pt]
+$\bullet$ Display + per-ad QR\\ $\bullet$ YOLOv8n ONNX INT8@320\\ $\bullet$ IoU tracker (ephemeral IDs)\\ $\bullet$ Head-pose attention\\ $\bullet$ Homography vehicle speed\\ $\bullet$ Thompson-sampling bandit\\ $\bullet$ Ed25519 hash chain (SQLite)\\ $\bullet$ Store-and-forward, health,\\ \quad duty cycling, OTA, FL client};
+\node[tier, fill=green!8, right=0.5cm of t1] (t2) {\textbf{Tier 2: Fog (Docker)}\\[3pt]
+$\bullet$ Mosquitto: TLS, per-device\\ \quad users, default-deny ACL\\ $\bullet$ Ingest: JSON schema, size,\\ \quad signature, hash chain,\\ \quad replay check\\ $\bullet$ Laplace DP on counts\\ $\bullet$ OTA model registry\\ $\bullet$ Flower server (FedAvg)};
+\node[tier, fill=orange!10, right=0.5cm of t2] (t3) {\textbf{Tier 3: Cloud (Docker)}\\[3pt]
+$\bullet$ InfluxDB time series\\ $\bullet$ Grafana dashboard (6 rows)\\ $\bullet$ QR attribution API\\ $\bullet$ Forecast-based slot\\ \quad pricing advisor};
+\draw[arr] (t0) -- node[above,font=\scriptsize]{motion} (t1);
+\draw[arr] (t1) -- node[above,font=\scriptsize]{signed JSON} node[below,font=\scriptsize]{$\approx$0.2\,KB/s} (t2);
+\draw[arr] (t2) -- node[above,font=\scriptsize]{DP counts} (t3);
+\draw[arr, dashed] (t2.south) to[bend left=16] node[below,font=\scriptsize]{signed OTA models, FL global weights} (t1.south);
+\end{tikzpicture}
+\caption{EdgeSight architecture. Raw video never leaves Tier~1; only signed aggregates flow upward; models and federated weights flow downward.}
+\label{fig:arch}
+\end{figure*}
+
+Fig.~\ref{fig:arch} shows the four tiers. \textbf{Tier~0} is an ESP32 with a PIR and a light sensor (Arduino sketch and Wokwi circuit) plus a Python stub that emits identical messages. \textbf{Tier~1} is the billboard: the laptop screen shows creatives, the webcam observes the audience, and all perception and decisions run on-device. Extra billboards (\texttt{site\_b}, \texttt{site\_c}, \texttt{site\_traffic}) replay public footage. \textbf{Tier~2} is the fog on the LAN: broker, verifier, differential-privacy stage, OTA registry and Flower server. \textbf{Tier~3} stores DP aggregates in InfluxDB and serves Grafana, the QR API and the pricing advisor. All fog/cloud services run as non-root Docker containers; one command (\texttt{make demo}) provisions keys, secrets, certificates and ACLs and starts the system.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth,height=0.72\textheight,keepaspectratio]{dashboard.png}
+\caption{Grafana dashboard (Tier~3) with six rows: live audience, ads \& bandit (incl.\ QR funnel), vehicles, integrity \& privacy (verified/rejected records, active $\varepsilon$, end-to-end latency), edge health \& OTA (node state, duty cycling, alerts, model versions), and federated forecast \& slot pricing. All counts shown are differentially private.}
+\label{fig:dash}
+\end{figure}
+
+%=====================================================
+\section{Implementation}
+%=====================================================
+\textbf{Platform.} All experiments ran on a MacBook Pro 2019 (Intel Core i9-9980HK, 32\,GB RAM, macOS 15.7), CPU-only inference (the Radeon GPU is unused). Pi-class behaviour is approximated by running the same node code in Docker with \texttt{--cpus=1.5 --memory=2g}.
+
+\textbf{Detection and compression.} YOLOv8n~\cite{yolov8} is exported to ONNX at 640 and 320 input size; the INT8 variant uses ONNX Runtime static post-training quantization (QDQ, per-channel weights) calibrated on 198 frames from the replay videos, keeping the box-decoding head in FP32. The variant is selected in \texttt{config.yaml}. Only persons and vehicles (car, motorcycle, bus, truck) are kept.
+
+\textbf{Tracking and attention.} A greedy IoU tracker (\emph{SimpleTracker}) assigns ephemeral integer IDs and tolerates 5 missed frames. Attention uses MediaPipe~\cite{lugaresi2019mediapipe} as the teacher: the full-range face detector (usable to $\approx$5\,m) provides eye, nose and mouth keypoints, from which yaw and pitch follow a simple face-geometry model; a FaceMesh plane-normal backend is available for short range. A track is \emph{looking} if $|\text{yaw}|<30^\circ$ and $|\text{pitch}|<20^\circ$. On the replay video \texttt{street\_c} the face detector found faces in 58 of 183 sampled frames, versus 6 for FaceMesh, which motivated the switch. The planned distilled INT8 attention student was not completed and is future work.
+
+\textbf{Metrics.} Per 5-s window the node computes OTS (tracks first seen), impressions (cumulative looking $\geq$1\,s, counted once per track), attention rate, dwell, impressions per creative (the creative on screen when the threshold is crossed) and exposure per creative. Vehicles get a ground-plane speed from a homography (anchor on the non-truncated box edge) and an exposure time $=$ visibility distance / speed.
+
+\textbf{Adaptive content.} A Beta--Bernoulli Thompson sampler with context (crowd 0/1--2/3+ $\times$ time of day) picks each 10-s slot; reward is 1 if the slot produced an impression.
+
+\textbf{Proof-of-attention and store-and-forward.} Each record body (metrics, site, sequence number, previous hash) is hashed with SHA-256 and signed with the node's Ed25519 key, appended to a SQLite chain and published over MQTT QoS~1 only after it is persisted; it is marked published on PUBACK, so outages delay but do not lose data. The fog verifies against public keys pinned at provisioning (keys inside messages are ignored), enforces strictly increasing sequence numbers and a timestamp window, persists its chain state after writing, and buffers InfluxDB writes during database outages.
+
+\textbf{Privacy.} The fog releases counts with Laplace noise of scale $1/\varepsilon$ (sensitivity 1, $\varepsilon=1$ by default, changeable at runtime by the operator). Noise is left unclamped because clamping at zero biases sparse counts (Section~\ref{sec:eval}).
+
+\textbf{Operations.} OTA manifests (variant, version, size, SHA-256, URL) are signed offline with an operator key; nodes pin the public key, verify, download, check the hash and atomically hot-swap the ONNX session. A health monitor raises \emph{camera blocked}, \emph{frozen frames}, \emph{detection drop} (only when frame-difference activity shows a busy scene) and \emph{display stalled} alerts. The PIR sensor drives duty cycling: after 30\,s without motion the node pauses inference and dims the screen. Each creative shows a QR code unique to site and creative pointing to a FastAPI service that logs only (site, creative, time).
+
+\textbf{Design trade-offs.} Three decisions shaped the system. (i) \emph{Where to verify and privatize}: the fog is the trusted aggregator (central DP) because local DP at each node would add noise per site and per window, multiplying error for small counts; the cost is that the fog sees raw counts (a stated residual risk). (ii) \emph{What crosses the network}: windows of 5\,s trade dashboard freshness against message rate and DP noise per release; with signing and MQTT overhead a node still needs only $\approx$1.8\,kbit/s. (iii) \emph{What runs on the node}: an ONNX Runtime CPU stack with no PyTorch dependency keeps the node image small and the detector hot-swappable, which is what makes signed OTA updates safe (the old session keeps serving until the new one has loaded).
+
+\textbf{Federated forecasting and pricing.} A NumPy MLP (8 inputs: hour and weekday encodings, lags 1, 2, 3 and 24\,h; 16 hidden units; 161 parameters) predicts next-hour OTS. Because real logs covered less than a day, each site uses a \emph{synthetic}, seeded hourly series with a site-specific daily/weekly profile (naturally non-IID). Training runs over real Flower gRPC with the fog as server and four site clients. The pricing advisor forecasts the next 24 hours per site, ranks slots and suggests a multiplier (forecast/mean, clipped to $[0.5, 2]$).
+
+\begin{table}[t]
+\caption{Mapping of course topics to EdgeSight components}
+\label{tab:topics}
+\centering\footnotesize
+\begin{tabular}{@{}p{3.0cm}p{5.0cm}@{}}
+\toprule
+\textbf{Course topic} & \textbf{EdgeSight realization} \\
+\midrule
+Edge--fog--cloud continuum, MEC/OpenFog & 4 tiers; fog verifies and privatises before cloud \\
+MCU vs SBC trade-offs & ESP32 PIR wakes a Pi-class node (duty cycling) \\
+MQTT, bandwidth/latency & QoS-1 MQTT over TLS; 124--338$\times$ less uplink \\
+Stream processing, edge DBs & SQLite chain/outbox; InfluxDB \\
+Compression (PTQ) & YOLOv8n FP32@640 $\rightarrow$ INT8@320 static PTQ \\
+On-device inference & ONNX Runtime CPU, hot-swappable sessions \\
+Constrained deployment & Docker 1.5 CPU / 2\,GB benchmark \\
+Federated learning, non-IID & Flower FedAvg; IID vs non-IID vs central vs local \\
+Security, threat models & Ed25519 hash chain, TLS, ACL, STRIDE audit \\
+Differential privacy & Laplace mechanism at the fog, runtime $\varepsilon$ \\
+Explainability & permutation importance + overhead \\
+MLOps: Docker, OTA, CI/CD & compose stack, signed OTA, GitHub Actions \\
+Knowledge distillation, NAS & attention student: future work \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================
+\section{Evaluation}
+\label{sec:eval}
+%=====================================================
+All numbers come from scripts in \texttt{benchmarks/} that write \texttt{results/*.csv}. Synthetic or simulated inputs are labelled as such.
+
+\subsection{Detector compression and constrained hardware}
+Table~\ref{tab:det} compares the variants on 427 frames from the three videos (ONNX Runtime, 2 threads). With no labelled ground truth, \emph{agreement} is the share of FP32@640 detections matched by the variant (same class group, IoU $\geq$ 0.5). INT8@320 is 3.65$\times$ smaller and 4.9$\times$ faster than the reference while keeping 81.2\,\% of its detections (83.3\,\% of persons); vehicles suffer most (46.2\,\%) because top-down cars are small at 320\,px (Fig.~\ref{fig:det}). In the Pi-class container the full node pipeline sustains 35.62\,FPS (INT8@320, 131.7\,MB RAM), 29.38\,FPS (FP32@320) and 8.61\,FPS (FP32@640, 265.8\,MB), at $\approx$150\,\% CPU, i.e.\ the 1.5-CPU limit.
+
+\begin{table}[t]
+\caption{Detector compression (laptop) and Pi-class container FPS}
+\label{tab:det}
+\centering\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Variant & MB & ms (mean) & FPS & Agree. & FPS (1.5\,CPU) \\
+\midrule
+FP32@640 & 12.85 & 66.3 & 15.1 & 1.000 & 8.61 \\
+FP32@320 & 12.72 & 17.0 & 58.9 & 0.842 & 29.38 \\
+INT8@320 & 3.52 & 13.5 & 74.1 & 0.812 & 35.62 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{detector_tradeoff.png}
+\caption{Accuracy retention vs latency (bubble = model size) and throughput/footprint of the three detector variants.}
+\label{fig:det}
+\end{figure}
+
+\subsection{Bandwidth}
+Re-encoding the replay footage with H.264 (CRF 23) needs 100.44\,MB/h at its native 768$\times$432@12\,fps and 272.47\,MB/h at 1280$\times$720@30\,fps (upscaled). A live EdgeSight node published 0.807\,MB/h (224\,B/s: metrics, status and bandit messages including MQTT overhead), a 124.5$\times$ and 337.7$\times$ reduction.
+
+\subsection{Scalability and latency}
+Eight concurrent replay nodes publishing every second delivered 1306 signed records in 170\,s (7.62\,msg/s), all verified. End-to-end latency from the node's record timestamp to the fog's InfluxDB write was 9.7\,ms (p50), 31.8\,ms (p95) and 85.6\,ms (p99), maximum 186\,ms (Fig.~\ref{fig:load}). All processes shared one laptop, so network hops are not included.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{load_test.png}
+\caption{Load test, 8 sites: latency CDF (log scale) and fog ingest throughput.}
+\label{fig:load}
+\end{figure}
+
+\subsection{Energy via duty cycling}
+The same node ran for 211\,s under three PIR patterns (Table~\ref{tab:energy}). Energy is a \emph{model} (Pi-4-class 6.4\,W active, 2.7\,W idle) driven by measured awake/asleep time; CPU seconds are measured. A quiet site sleeps 55.3\,\% of the time, cutting CPU time by 54.0\,\% and estimated energy by 31.9\,\%.
+
+\begin{table}[t]
+\caption{Duty cycling (energy is a model; CPU measured)}
+\label{tab:energy}
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Motion pattern & Asleep & CPU saved & Energy saved \\
+\midrule
+Always on (no sensor) & 0.0\,\% & 0.0\,\% & 0.0\,\% \\
+Busy (60\,s on / 45\,s off) & 15.8\,\% & 12.1\,\% & 9.1\,\% \\
+Quiet (20\,s every 2\,min) & 55.3\,\% & 54.0\,\% & 31.9\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Adaptive content}
+In a \emph{simulated} audience where the best creative depends on time of day (2000 slots, 5 seeds), contextual Thompson sampling earned 1066.2\,$\pm$\,31.0 impressions versus 674.0\,$\pm$\,25.0 for round-robin (+58.2\,\%\,$\pm$\,2.3\,\%), 679.0\,$\pm$\,20.5 for context-free Thompson sampling and 1202.8\,$\pm$\,20.0 for an oracle (Fig.~\ref{fig:bandit}). Context, not exploration alone, drives the gain.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{bandit_vs_rr.png}
+\caption{Cumulative impressions, mean $\pm$ std over 5 seeds (simulated audience).}
+\label{fig:bandit}
+\end{figure}
+
+\subsection{Differential privacy}
+Using 294 real 5-s windows logged by the replay nodes and 200 trials, Table~\ref{tab:dp} reports the error for OTS. At $\varepsilon=1$ a single window is off by 0.96 people on average, yet the sum over all windows is within 6.2\,\%. Clamping noisy counts at zero, a common post-processing step, adds a positive bias that inflates the aggregate error to 32.0\,\% because most windows are empty; EdgeSight therefore releases unclamped (zero-mean) noise (Fig.~\ref{fig:dp}).
+
+\begin{table}[t]
+\caption{Laplace DP utility for OTS (real node logs)}
+\label{tab:dp}
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+$\varepsilon$ & MAE / window & Total error & Total error (clamped) \\
+\midrule
+0.1 & 10.00 & 60.9\,\% & 431.3\,\% \\
+0.5 & 1.98 & 12.2\,\% & 71.9\,\% \\
+1 & 0.96 & 6.2\,\% & 32.0\,\% \\
+2 & 0.43 & 3.2\,\% & 13.2\,\% \\
+$\infty$ & 0 & 0\,\% & 0\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{dp_tradeoff.png}
+\caption{Per-window error and aggregate error vs $\varepsilon$; dashed: clamped at zero.}
+\label{fig:dp}
+\end{figure}
+
+\subsection{Federated forecasting and explainability}
+On the \emph{synthetic} per-site series (20 rounds, 2 local epochs), mean test MAE (people/hour) was 6.61 centralized, 8.59 FedAvg non-IID, 6.59 FedAvg IID, 5.90 FedAvg plus local fine-tuning and 5.40 local-only (Fig.~\ref{fig:fl}). The IID control matches centralized training, so the gap is caused by non-IID data, consistent with~\cite{li2020fedprox}. With strongly site-specific patterns, local-only remains best on each site's own data, but its MAE on \emph{other} sites is 13.0--20.5, so the global model is the better starting point for new sites. Each round transfers 7.2\,KB down and 7.2\,KB up for four clients (the 161-parameter model is 644\,B), versus 31.7\,KB of raw counts for centralized training. Permutation importance ranks the 24-h lag (+14.9 MAE when shuffled) and 1-h lag (+8.8) far above calendar features; explaining costs 83\,ms versus 0.49\,ms per prediction (169$\times$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fl_convergence.png}
+\caption{Federated forecaster convergence (synthetic data).}
+\label{fig:fl}
+\end{figure}
+
+\subsection{Traffic calibration}
+The traffic clip is a top-down parking-lot view. Calibrating the scale from the median length of un-truncated car boxes (assumed 4.5\,m) gives 1.85\,cm/px and speeds of 8.2--11.6\,km/h over 4 tracks (Fig.~\ref{fig:calib}): plausible for a parking lot, but not road traffic, so vehicle exposure numbers are illustrative.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{calibration.png}
+\caption{Traffic camera calibration: 2-m ground grid and per-track speed estimates.}
+\label{fig:calib}
+\end{figure}
+
+%=====================================================
+\section{Testing}
+%=====================================================
+\textbf{Unit and CI.} 94 unit tests cover all modules (90\,\% line coverage of non-UI code, 1825 statements) and run on every push in GitHub Actions; they include a full node pipeline on a replay clip with a fake broker, store-and-forward during an outage, OTA attacks over a local HTTP server, fog validation, replay and DP.
+
+\textbf{Integration.} 21 tests run against the live Docker stack: node$\rightarrow$fog$\rightarrow$InfluxDB$\rightarrow$Grafana, tamper and replay rejection, runtime $\varepsilon$ change, OTA through the real registry and broker, a Flower round with the fog-hosted server, and security checks (Section~\ref{sec:sec}).
+
+\textbf{Soak.} Three replay nodes ran for 32 minutes (sampled every 30\,s): 1060 records, 99.51\,\% verified (the remainder were deliberate integration-test attacks), at most 5.3\,\% memory growth (no leak flag) and about 11.4\,FPS per node (Fig.~\ref{fig:soak}).
+
+\textbf{Chaos.} SIGKILL and restart of the broker, the fog ingest and InfluxDB lost 0 of 23, 22 and 14 records; an inflated and a garbage message, a replayed record and a deleted record were all detected; a disconnected video source raised an alert and the node recovered (7/7). Chaos testing found three real fog bugs before these results (a write-buffer race, chain state saved before the write, and buffered points without timestamps overwriting each other); all were fixed.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{soak_test.png}
+\caption{32-minute soak: node RSS, CPU and fog ingest.}
+\label{fig:soak}
+\end{figure}
+
+%=====================================================
+\section{Security}
+\label{sec:sec}
+%=====================================================
+Table~\ref{tab:stride} summarizes the STRIDE threat model; each mitigation has an automated test. MQTT is TLS-only with per-device passwords and a default-deny ACL (a device writes only its own topics, only the operator may announce OTA or change $\varepsilon$). Containers run as non-root with dropped capabilities, and only the QR service is reachable from the LAN. A gitleaks scan of all 32 commits found no leaks (early development defaults in history were rotated); bandit reported 0 high and 0 medium issues; pip-audit reports the fog image clean after upgrading Flower, cryptography and protobuf. Residual items: MediaPipe pins protobuf below 5 on the node, and PyTorch is used only offline for ONNX export.
+
+\begin{table}[t]
+\caption{STRIDE summary (details in SECURITY.md)}
+\label{tab:stride}
+\centering\footnotesize
+\begin{tabular}{@{}p{1.9cm}p{3.2cm}p{2.8cm}@{}}
+\toprule
+Threat & Mitigation & Evidence \\
+\midrule
+Eavesdropping & TLS 1.2 only, own CA & plaintext port closed; foreign CA rejected \\
+Spoofed device & per-device auth + ACL; pinned Ed25519 keys & cross-site publish blocked; forged key rejected \\
+Metric inflation & hash chain + signature & edit/delete detected (unit, chaos) \\
+Tampered model & signed manifest + SHA-256 & tampered/unsigned/forged OTA rejected \\
+Replay & monotonic seq + time window & replay rejected (unit, chaos) \\
+Re-identification & no frames/crops, aggregates, DP & filesystem/payload privacy test \\
+Privilege escalation & non-root, cap\_drop, localhost ports & live container checks \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================
+\section{Ethics and Limitations}
+%=====================================================
+EdgeSight never stores or transmits images or face crops (enforced by a test that blocks image writes and diffs the filesystem), performs no face recognition or demographic inference, and keeps tracker IDs on the device; QR scans record only site, creative and time. The replay footage (Intel IoT DevKit, CC~BY~4.0) is used as footage only.
+
+Limitations: (i) attention thresholds are not validated against a labelled dataset; (ii) detector \emph{agreement} with FP32@640 is not mAP; (iii) the forecaster is trained on synthetic series; (iv) energy is modelled, not metered; (v) latency was measured on one host; (vi) bandit gains are simulated; (vii) the traffic clip only supports parking-lot speeds, and COCO-trained YOLOv8n detects top-down cars in about 18\,\% of frames; (viii) a node whose key is stolen can still sign false counts, and keys are not held in a TEE; (ix) $\varepsilon$ is per release, with no global privacy budget.
+
+%=====================================================
+\section{Conclusion and Future Work}
+%=====================================================
+EdgeSight shows that billboard audience analytics can run entirely at the edge on a CPU, at Pi-class cost, while sending two orders of magnitude less data than video, producing verifiable records that survive infrastructure failures, and protecting the people being counted. Future work: a distilled INT8 attention student and latency-aware NAS, mAP evaluation on labelled billboard data, road-traffic footage, metered energy on a real Raspberry Pi, personalized federated learning for non-IID sites, TEE-backed device keys with mutual TLS, and global DP budget accounting.
+
+\begin{thebibliography}{99}
+\bibitem{shi2016edge} W. Shi, J. Cao, Q. Zhang, Y. Li, and L. Xu, ``Edge computing: Vision and challenges,'' \emph{IEEE Internet Things J.}, vol.~3, no.~5, pp.~637--646, 2016.
+\bibitem{satya2017emergence} M. Satyanarayanan, ``The emergence of edge computing,'' \emph{Computer}, vol.~50, no.~1, pp.~30--39, 2017.
+\bibitem{bonomi2012fog} F. Bonomi, R. Milito, J. Zhu, and S. Addepalli, ``Fog computing and its role in the Internet of Things,'' in \emph{Proc. MCC Workshop on Mobile Cloud Computing}, 2012.
+\bibitem{buyya2019fog} R. Buyya and S. N. Srirama, Eds., \emph{Fog and Edge Computing: Principles and Paradigms}. Wiley, 2019.
+\bibitem{openfog2017} OpenFog Consortium, ``OpenFog reference architecture for fog computing,'' 2017.
+\bibitem{etsimec} ETSI, ``Multi-access Edge Computing (MEC); Framework and reference architecture,'' ETSI GS MEC 003.
+\bibitem{howard2017mobilenets} A. G. Howard \emph{et al.}, ``MobileNets: Efficient convolutional neural networks for mobile vision applications,'' arXiv:1704.04861, 2017.
+\bibitem{jacob2018quant} B. Jacob \emph{et al.}, ``Quantization and training of neural networks for efficient integer-arithmetic-only inference,'' in \emph{Proc. CVPR}, 2018.
+\bibitem{han2016deep} S. Han, H. Mao, and W. J. Dally, ``Deep compression: Compressing deep neural networks with pruning, trained quantization and Huffman coding,'' in \emph{Proc. ICLR}, 2016.
+\bibitem{hinton2015kd} G. Hinton, O. Vinyals, and J. Dean, ``Distilling the knowledge in a neural network,'' arXiv:1503.02531, 2015.
+\bibitem{zoph2017nas} B. Zoph and Q. V. Le, ``Neural architecture search with reinforcement learning,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{warden2019tinyml} P. Warden and D. Situnayake, \emph{TinyML}. O'Reilly Media, 2019.
+\bibitem{mcmahan2017fedavg} B. McMahan, E. Moore, D. Ramage, S. Hampson, and B. A. y Arcas, ``Communication-efficient learning of deep networks from decentralized data,'' in \emph{Proc. AISTATS}, 2017.
+\bibitem{li2020fedprox} T. Li, A. K. Sahu, M. Zaheer, M. Sanjabi, A. Talwalkar, and V. Smith, ``Federated optimization in heterogeneous networks,'' in \emph{Proc. MLSys}, 2020.
+\bibitem{beutel2020flower} D. J. Beutel \emph{et al.}, ``Flower: A friendly federated learning research framework,'' arXiv:2007.14390, 2020.
+\bibitem{dwork2006dp} C. Dwork, F. McSherry, K. Nissim, and A. Smith, ``Calibrating noise to sensitivity in private data analysis,'' in \emph{Proc. TCC}, 2006.
+\bibitem{chapelle2011thompson} O. Chapelle and L. Li, ``An empirical evaluation of Thompson sampling,'' in \emph{Proc. NeurIPS}, 2011.
+\bibitem{yolov8} G. Jocher, A. Chaurasia, and J. Qiu, ``Ultralytics YOLOv8,'' software, 2023.
+\bibitem{zhang2022bytetrack} Y. Zhang \emph{et al.}, ``ByteTrack: Multi-object tracking by associating every detection box,'' in \emph{Proc. ECCV}, 2022.
+\bibitem{lugaresi2019mediapipe} C. Lugaresi \emph{et al.}, ``MediaPipe: A framework for building perception pipelines,'' arXiv:1906.08172, 2019.
+\end{thebibliography}
+
+\end{document}

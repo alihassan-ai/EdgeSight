@@ -22,3 +22,6 @@ results/.cache/
 .coverage
 models/forecaster/it_global.json
 secrets/
+report/*.aux
+report/*.log
+report/*.out
